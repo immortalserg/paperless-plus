@@ -1,0 +1,93 @@
+# Paperless Plus — layout-preserving PDF translation
+
+**Status:** Planned — research completed; implementation not started.  
+**Primary discussion:** https://github.com/paperless-ngx/paperless-ngx/discussions/269
+
+## Desired behavior
+
+Translate PDF text **in place** as a separate rendered PDF variant, without modifying or replacing the archived original. The paper layout, page order, images, tables, monetary amounts, and other visual features should be preserved as far as practicable. The user can switch between the original and translated document (and compare side by side).
+
+### Goals
+
+1. Original archived document and OCR content remain immutable.
+2. Provide language selector and modes: **Original / Translated / Side-by-side / Text-only**.
+3. Translate using **self-hosted LibreTranslate** by default. Allow optional Ollama and explicitly opt-in remote providers.
+4. Support both digital PDFs and scanned/image-only PDFs.
+5. Allow translation from the document viewer or a post-OCR workflow.
+6. Keep translations associated with a **single Paperless document**, not a new unowned/independent document.
+7. Make both original text and translated text searchable without overwriting canonical OCR content.
+8. Preserve original permissions, safely clean up derivatives, and avoid recursive translation.
+
+## Prior art to evaluate
+
+- Paperless feature discussion #269: https://github.com/paperless-ngx/paperless-ngx/discussions/269
+- **jctots/pdf-translate** (MIT): https://github.com/jctots/pdf-translate — PyMuPDF text blocks and coordinates, re-insertion, OCR fallback, table cells, font matching, LibreTranslate/Ollama backends, side-by-side PDF, HTML view and Paperless integration. Review `pdf_utils.py`, `ocr_utils.py`, `pipeline.py`, `fonts.py`, tests and `paperless_webhook/`. The upstream README notes that visual translation alone does not necessarily update searchable OCR in the original Paperless record.
+- **synchrone/paperless-translate**: https://github.com/synchrone/paperless-translate — local LibreTranslate and post-consume workflow, with translation appended to indexed content; also a separate translated document variant with backlink was discussed.
+- Discussion scripts by **Pink-o** (2026-03-05): `translator-queue.py` / `translator-ocr-only.py` attached to #269, including segment-aware line/column grouping, fonts and translation modes. Read and verify source files before reuse.
+- Previously suggested DeepL translation and OCR-only text search variants in the same discussion.
+
+Do not directly copy code before reviewing repository and third-party dependency licenses/attributions. PyMuPDF has dual AGPL/commercial licensing; evaluate redistribution and integration obligations.
+
+## Proposed architecture
+
+### Translation service
+
+`src/paperless_plus/translation/`: provider-agnostic interface, per-block translation, PDF geometry renderer, OCR fallback, task orchestration and tests.
+
+- Reuse the existing `src/paperless_plus/metadata/translation.py` LibreTranslate client after extracting reusable provider logic, but **do not silently truncate long documents**: segment with batching, retries, rate limiting, timeouts, max-size controls and meaningful failures.
+- Provider choices: LibreTranslate first, Ollama/OpenAI-compatible interface later, opt-in cloud services last.
+- Send only necessary text to selected provider; no personal document text in logs.
+
+### PDF extraction and rendering
+
+1. Digital PDF: extract page number, block/span bbox, direction, font size and font style; identify text blocks and multi-column/table areas.
+2. Scanned PDF: use existing OCR where possible, but obtain **geometry** via Tesseract TSV/hOCR or a compatible OCR engine. Plain `Document.content` alone does not contain word coordinates.
+3. Translate per coherent text block/paragraph, preserving identifiers, amounts, dates and proper names when possible.
+4. Produce a **new derivative PDF**, not an overwrite: selectively remove/cover original visible text and insert translated text at bbox, with Unicode/embedded fonts and controlled reflow/shrink/fallback. Handle cropped text, text rotation and background images with tests.
+5. Keep original graphics and tables. Expose side-by-side view as optional second derivative; do not assume pixel-perfect layout in all documents.
+6. Handle selectability and duplicate/missing text layers correctly for searchable output.
+
+### Django model/API and background execution
+
+- One translation variant record per `(document, source revision/hash, target language, provider/model, settings hash)`.
+- Store derivative PDF and translated plain text separately, with status, error, generation timestamp, provenance and owner/ACL inherited from document.
+- Permission-checked API: translate, status, cancel/retry, view/download, list versions and remove derivative. Revalidate document permissions on every read.
+- Run asynchronously in Celery after OCR or on user request. Idempotent locking, retries/backoff and maximum page/size/concurrency restrictions; failed translation never blocks original ingestion.
+- Cache/invalidate on OCR/document version change, respect retention, delete and backup operations.
+
+### UI and search
+
+- Document viewer: language selector **Original / RU / EN / DE / FR / IT / LU (only supported/available variants)**, progress, failure and retry controls.
+- Modes: translated overlay PDF, side-by-side, text-only; independent download.
+- Translation settings: default language/provider, per-user preference, auto-translation workflow action.
+- Index original and translated text as separately identifiable fields; searching either should return the single canonical document, not a second duplicate.
+
+## Implementation milestones
+
+- [ ] **P0.** Examine referenced implementations deeply, licenses/dependencies, architecture decision record.  
+- [ ] **P1.** Prototype digital PDF rendering: French→Russian + German→English sample fixtures, embedded Cyrillic fonts, unchanged original PDF checksum.  
+- [ ] **P2.** OCR geometry for scans and mixed documents, multiple columns, tables, page rotation.  
+- [ ] **P3.** Django variant storage/migration, Celery job, permissions, cache, failure handling and API.  
+- [ ] **P4.** Viewer language selector, translated/side-by-side modes, progress and independent PDF download.  
+- [ ] **P5.** Workflow integration, indexing and search across languages without replacing original OCR text.  
+- [ ] **P6.** Provider configuration, quality tuning, long-document batching and privacy controls.  
+- [ ] **P7.** End-to-end tests, PostgreSQL, visual comparison fixtures, CI and Docker verification.
+
+## Tests / acceptance criteria
+
+- Original PDF checksum, canonical OCR content and document owner remain identical after translation.
+- Digital and scanned single-page/multi-page sample PDFs produce readable translated PDF with correct page count, intact graphics, fit-to-box behavior and correct RTL/vertical-text fallback behavior.
+- French and German source documents can generate Russian text using a font containing Cyrillic glyphs.
+- Full original and translation searchable; matching results show one canonical document.
+- Unauthorized users cannot request or download derivatives or query cached translations.
+- Cancelling or failure retains all original artifacts; retries are idempotent.
+- Local provider remains local; cloud translation only happens after explicit selection.
+- CI tests include fixture-based PDFs, bbox assertions, extraction of translated text, and image diffs with tolerances.
+
+## Deliberate limitations
+
+Initial implementation will not guarantee pixel-perfect typography, complex formulas, perfect OCR, or support every writing direction. Do not silently modify archived/legal documents.
+
+## Current development prerequisite
+
+The existing `feature/auto-metadata` PR has passed backend, frontend and Docker CI but **lint failed** (Prettier and Ruff auto-format/auto-fix). Fix the lint gate before merging; add proper native Auto Metadata functional tests for API/workflow behavior.
