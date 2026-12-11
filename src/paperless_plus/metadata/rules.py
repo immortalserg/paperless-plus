@@ -1,10 +1,11 @@
 """Safe, configurable OCR capture rules for Paperless-ngx."""
-import re
+import regex as re
 from decimal import Decimal, InvalidOperation
 
 TARGETS = {"custom_field", "title", "correspondent"}
 TRANSFORMS = {"text", "uppercase", "lowercase", "compact", "decimal", "monetary"}
 DEFAULT_RULES = []
+REGEX_TIMEOUT = 0.1
 
 
 def validate_rules(rules):
@@ -95,7 +96,17 @@ def extract_rules(content, rules):
     for rule in rules:
         if not rule["enabled"]:
             continue
-        match = re.search(rule["pattern"], text, re.IGNORECASE | re.MULTILINE)
+        try:
+            match = re.search(
+                rule["pattern"],
+                text,
+                re.IGNORECASE | re.MULTILINE,
+                timeout=REGEX_TIMEOUT,
+            )
+        except TimeoutError:
+            if rule["required"]:
+                return None
+            continue
         value = match.group(1) if match else ""
         if value is None or not str(value).strip():
             if rule["required"]:

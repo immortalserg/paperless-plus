@@ -800,6 +800,25 @@ def run_workflows(
                         )
                 elif (
                     action.type
+                    == WorkflowAction.WorkflowActionType.EXTRACT_METADATA
+                ):
+                    if use_overrides:
+                        logger.debug(
+                            "Extract metadata requires parsed document content",
+                            extra={"group": logging_group},
+                        )
+                    else:
+                        from paperless_plus.metadata.executor import (
+                            execute_metadata_action,
+                        )
+
+                        execute_metadata_action(
+                            action,
+                            document,
+                            logging_group,
+                        )
+                elif (
+                    action.type
                     == WorkflowAction.WorkflowActionType.APPLY_AI_SUGGESTIONS
                 ):
                     if use_overrides:
