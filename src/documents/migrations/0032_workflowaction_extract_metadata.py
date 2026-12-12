@@ -14,7 +14,8 @@ class Migration(migrations.Migration):
             model_name="workflowaction",
             name="metadata_overwrite_existing",
             field=models.BooleanField(
-                default=False, verbose_name="overwrite existing metadata"
+                default=False,
+                verbose_name="overwrite existing metadata",
             ),
         ),
         migrations.AddField(
