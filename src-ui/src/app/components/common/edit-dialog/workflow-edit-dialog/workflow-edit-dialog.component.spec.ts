@@ -334,7 +334,7 @@ describe('WorkflowEditDialogComponent', () => {
     expect(rules.length).toBe(1)
     component.object = {
       ...component.object,
-      actions: [group.value],
+      actions: [{ ...group.value, passwords: [] }],
     }
     component.ngOnInit()
     expect(component.actionFields.at(0).value.metadata_rules).toEqual(
