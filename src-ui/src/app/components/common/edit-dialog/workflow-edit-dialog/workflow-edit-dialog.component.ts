@@ -47,7 +47,10 @@ import { DocumentTypeService } from 'src/app/services/rest/document-type.service
 import { MailRuleService } from 'src/app/services/rest/mail-rule.service'
 import { StoragePathService } from 'src/app/services/rest/storage-path.service'
 import { UserService } from 'src/app/services/rest/user.service'
-import { WorkflowService } from 'src/app/services/rest/workflow.service'
+import {
+  MetadataPreview,
+  WorkflowService,
+} from 'src/app/services/rest/workflow.service'
 import { SettingsService } from 'src/app/services/settings.service'
 import { ToastService } from 'src/app/services/toast.service'
 import { CustomFieldQueryExpression } from 'src/app/utils/custom-field-query-element'
@@ -1369,6 +1372,32 @@ export class WorkflowEditDialogComponent
       enabled: new FormControl(rule.enabled ?? true),
       required: new FormControl(rule.required ?? false),
     })
+  }
+
+  private readonly metadataPreviewService = inject(WorkflowService)
+  metadataPreviewText = ''
+  metadataPreviewResult: MetadataPreview = null
+  metadataPreviewError = ''
+  metadataPreviewLoading = false
+
+  previewMetadata(group: FormGroup) {
+    this.metadataPreviewLoading = true
+    this.metadataPreviewResult = null
+    this.metadataPreviewError = ''
+    this.metadataPreviewService
+      .previewMetadata(this.metadataPreviewText, this.metadataRules(group).value)
+      .pipe(takeUntil(this.unsubscribeNotifier))
+      .subscribe({
+        next: (result) => {
+          this.metadataPreviewResult = result
+          this.metadataPreviewLoading = false
+        },
+        error: (error) => {
+          this.metadataPreviewError =
+            error.error?.detail ?? $localize`Metadata preview failed.`
+          this.metadataPreviewLoading = false
+        },
+      })
   }
 
   metadataRules(group: FormGroup): FormArray {
