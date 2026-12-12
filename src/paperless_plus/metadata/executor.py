@@ -11,7 +11,6 @@ from documents.models import Correspondent
 from documents.models import CustomField
 from documents.models import CustomFieldInstance
 from documents.permissions import restrict_queryset_to_owner_visible
-
 from paperless_plus.metadata.rules import extract_rules
 
 logger = logging.getLogger("paperless_plus.metadata")
@@ -148,19 +147,15 @@ def execute_metadata_action(action, document, logging_group=None):
 
     with transaction.atomic():
         for target, field, value in pending:
-
             if target == "custom_field":
                 instance = (
-                    CustomFieldInstance.global_objects
-                    .select_for_update()
+                    CustomFieldInstance.global_objects.select_for_update()
                     .filter(document=document, field=field)
                     .first()
                 )
 
-                storage_name = (
-                    CustomFieldInstance.get_value_field_name(
-                        field.data_type,
-                    )
+                storage_name = CustomFieldInstance.get_value_field_name(
+                    field.data_type,
                 )
 
                 if instance is not None:
