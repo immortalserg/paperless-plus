@@ -106,3 +106,17 @@ User decision: nested storage folders must correspond to physical filesystem pat
 - Tests: nested paths, rename and move propagation, concurrent translation and move, permission changes, collisions, rollback/reconciliation, trash/restore, backup/export/import, migration from existing storage paths, no recursion and unchanged original checksum.
 
 Storage hierarchy and synchronization should be implemented and tested before enabling automatic PDF translation in production.
+
+## Filesystem tag views (user requirement)
+
+Create a managed `tags/` tree alongside the physical document storage tree. Each hierarchical tag maps to a nested directory. Documents remain physically stored according to StoragePath; tag views contain links only, never duplicate PDFs.
+
+- Support relative Linux symbolic links and Windows Shell Link (.lnk) files with relative target paths. Independently configurable output types: Linux, Windows, both, disabled. Use actual binary Shell Link format, not URL shortcuts. Validate Windows Explorer behavior on local disks and SMB shares; relative resolution depends on client and share configuration. Linux symlink access over SMB also depends on server/client settings.
+- Example: `tags/CNS/Счета CNS/Facture.pdf` symlink targets `../../../documents/Медицина/2026/Facture.pdf`; companion `Facture.pdf.lnk` uses equivalent relative Windows path. Both trees must be exposed within the same accessible root for portability.
+- Configurable hierarchy policy: ALL_ASSIGNED (links in every explicitly assigned tag) or DEEPEST_ASSIGNED (omit any assigned tag that is an ancestor of another assigned tag on the same document). Preserve independent branches and sibling tags. Example: CNS + CNS/Счета CNS + Неоплаченные yields three directories in ALL_ASSIGNED and two in DEEPEST_ASSIGNED. A parent-only assignment still creates a parent link. Proposed default: DEEPEST_ASSIGNED.
+- Reconcile links on tag assignment/removal, tag rename/reparent/delete, document rename/move/trash/restore/delete, translation creation and changes, and policy changes. Proposed behavior: linked translations inherit original tags and appear alongside original in tag views; make inclusion configurable.
+- Use managed manifest/ownership tracking, deterministic collision handling (document ID suffix when needed), Windows-safe names, Unicode normalization, relative path calculation and root containment. Never follow untrusted symlinks or delete target files when removing links. Do not remove unrelated user files. Provide dry-run/rebuild and repair operations, background reconciliation, and tests for interrupted updates.
+- Filesystem access bypasses Django permissions: enable only for trusted administrators or explicitly permission-scoped exports/shares. Do not expose a global tag tree to ordinary users with different document ACLs. Preserve existing Paperless media roots and backup/export compatibility.
+- Tests: parent/child/sibling/unrelated tag assignments, mode switch, relative target portability after moving the entire root, Windows .lnk parsing and actual Explorer/SMB integration, collisions, path traversal, rename/move propagation, trash/restore, permission isolation, no physical duplication.
+
+Implement after hierarchical storage and linked-document synchronization; inspect existing tag hierarchy and filename machinery before adding models.
