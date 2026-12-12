@@ -1385,7 +1385,10 @@ export class WorkflowEditDialogComponent
     this.metadataPreviewResult = null
     this.metadataPreviewError = ''
     this.metadataPreviewService
-      .previewMetadata(this.metadataPreviewText, this.metadataRules(group).value)
+      .previewMetadata(
+        this.metadataPreviewText,
+        this.metadataRules(group).value
+      )
       .pipe(takeUntil(this.unsubscribeNotifier))
       .subscribe({
         next: (result) => {
