@@ -5463,6 +5463,26 @@ class WorkflowViewSet(ModelViewSet[Workflow]):
 
     model = Workflow
 
+    @action(detail=False, methods=["post"], url_path="metadata-preview")
+    def metadata_preview(self, request):
+        from paperless_plus.metadata.rules import extraction_preview
+
+        content = request.data.get("content")
+        rules = request.data.get("rules")
+        if not isinstance(content, str) or len(content) > 150000:
+            return Response(
+                {"detail": "Content must be text of at most 150000 characters."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            result = extraction_preview(content, rules)
+        except (ValueError, TypeError) as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(result)
+
     queryset = (
         Workflow.objects.all()
         .order_by("order")
