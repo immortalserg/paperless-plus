@@ -62,7 +62,7 @@ def validate_rules(rules):
                 currency=currency,
                 enabled=enabled,
                 required=required,
-            )
+            ),
         )
     return result
 
