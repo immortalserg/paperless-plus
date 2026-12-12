@@ -500,6 +500,28 @@
           }
         </div>
         <button type="button" class="btn btn-outline-primary btn-sm" (click)="addMetadataRule(formGroup)" i18n>Add rule</button>
+        <div class="mt-3">
+          <label class="form-label" i18n>Preview using sample OCR text</label>
+          <textarea class="form-control mb-2" rows="5" maxlength="150000" [(ngModel)]="metadataPreviewText" [ngModelOptions]="{standalone: true}"></textarea>
+          <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="metadataPreviewLoading" (click)="previewMetadata(formGroup)" i18n>Test rules</button>
+          @if (metadataPreviewError) {
+            <p class="text-danger mt-2">{{ metadataPreviewError }}</p>
+          }
+          @if (metadataPreviewResult; as result) {
+            @if (result.matched) {
+              <table class="table table-sm mt-2">
+                <thead><tr><th i18n>Rule</th><th i18n>Value</th></tr></thead>
+                <tbody>
+                  @for (mapping of result.mappings; track $index) {
+                    <tr><td>{{ mapping.rule }}</td><td>{{ mapping.value }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            } @else {
+              <p class="text-muted mt-2" i18n>No matching rules or a required rule did not match.</p>
+            }
+          }
+        </div>
       }
       @case (WorkflowActionType.ApplyAiSuggestions) {
         <div class="row">
