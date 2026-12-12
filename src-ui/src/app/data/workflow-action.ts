@@ -54,7 +54,8 @@ export interface MetadataRule {
   pattern: string
   target: 'custom_field' | 'title' | 'correspondent'
   field_id?: number
-  transform: 'text' | 'uppercase' | 'lowercase' | 'compact' | 'decimal' | 'monetary'
+  transform:
+    'text' | 'uppercase' | 'lowercase' | 'compact' | 'decimal' | 'monetary'
   prefix?: string
   currency?: string
   enabled: boolean
