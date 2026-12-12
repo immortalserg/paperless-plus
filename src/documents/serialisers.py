@@ -3491,8 +3491,7 @@ class WorkflowSerializer(serializers.ModelSerializer[Workflow]):
 
         if "actions" in attrs:
             has_metadata_action = any(
-                action.get("type")
-                == WorkflowAction.WorkflowActionType.EXTRACT_METADATA
+                action.get("type") == WorkflowAction.WorkflowActionType.EXTRACT_METADATA
                 for action in attrs["actions"]
             )
         else:
