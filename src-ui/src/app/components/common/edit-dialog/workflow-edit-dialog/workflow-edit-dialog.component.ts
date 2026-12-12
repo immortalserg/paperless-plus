@@ -674,7 +674,9 @@ export class WorkflowEditDialogComponent
         (action) => action.type === WorkflowActionType.ExtractMetadata
       )
     ) {
-      allowed = allowed.filter((a) => a.id !== WorkflowActionType.ExtractMetadata)
+      allowed = allowed.filter(
+        (a) => a.id !== WorkflowActionType.ExtractMetadata
+      )
     }
 
     if (!aiSuggestionsUsable) {
@@ -1335,7 +1337,9 @@ export class WorkflowEditDialogComponent
           this.formatPasswords(action.passwords ?? [])
         ),
         metadata_rules: new FormArray(
-          (action.metadata_rules ?? []).map((rule) => this.metadataRuleGroup(rule))
+          (action.metadata_rules ?? []).map((rule) =>
+            this.metadataRuleGroup(rule)
+          )
         ),
         metadata_overwrite_existing: new FormControl(
           !!action.metadata_overwrite_existing
@@ -1352,7 +1356,7 @@ export class WorkflowEditDialogComponent
 
   private metadataRuleGroup(rule: Partial<MetadataRule> = {}): FormGroup {
     return new FormGroup({
-      name: new FormControl(rule.name ?? `rule_${crypto.randomUUID()}`),
+      name: new FormControl(rule.name ?? `rule_${Date.now()}_${Math.random().toString(36).slice(2)}`),
       label: new FormControl(rule.label ?? ''),
       pattern: new FormControl(rule.pattern ?? ''),
       target: new FormControl(rule.target ?? 'custom_field'),
