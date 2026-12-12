@@ -798,10 +798,7 @@ def run_workflows(
                             "triggers, ignoring",
                             extra={"group": logging_group},
                         )
-                elif (
-                    action.type
-                    == WorkflowAction.WorkflowActionType.EXTRACT_METADATA
-                ):
+                elif action.type == WorkflowAction.WorkflowActionType.EXTRACT_METADATA:
                     if use_overrides:
                         logger.debug(
                             "Extract metadata requires parsed document content",
