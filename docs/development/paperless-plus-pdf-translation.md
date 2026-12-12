@@ -1,0 +1,134 @@
+# Paperless Plus — layout-preserving PDF translation
+
+**Status:** Planned — research completed; implementation not started.
+**Primary discussion:** https://github.com/paperless-ngx/paperless-ngx/discussions/269
+
+## Desired behavior
+
+Translate PDF text **in place** as a separate rendered PDF variant, without modifying or replacing the archived original. The paper layout, page order, images, tables, monetary amounts, and other visual features should be preserved as far as practicable. The user can switch between the original and translated document (and compare side by side).
+
+### Goals
+
+1. Original archived document and OCR content remain immutable.
+2. Provide language selector and modes: **Original / Translated / Side-by-side / Text-only**.
+3. Translate using **self-hosted LibreTranslate** by default. Allow optional Ollama and explicitly opt-in remote providers.
+4. Support both digital PDFs and scanned/image-only PDFs.
+5. Allow translation from the document viewer or a post-OCR workflow.
+6. Create a separate linked Paperless Document for each target language, with its own ID and a title ending in the language code (e.g. `_ru`, `_fr`).
+7. Make both original text and translated text searchable without overwriting canonical OCR content.
+8. Preserve original permissions, safely clean up derivatives, and avoid recursive translation.
+
+## Prior art to evaluate
+
+- Paperless feature discussion #269: https://github.com/paperless-ngx/paperless-ngx/discussions/269
+- **jctots/pdf-translate** (MIT): https://github.com/jctots/pdf-translate — PyMuPDF text blocks and coordinates, re-insertion, OCR fallback, table cells, font matching, LibreTranslate/Ollama backends, side-by-side PDF, HTML view and Paperless integration. Review `pdf_utils.py`, `ocr_utils.py`, `pipeline.py`, `fonts.py`, tests and `paperless_webhook/`. The upstream README notes that visual translation alone does not necessarily update searchable OCR in the original Paperless record.
+- **synchrone/paperless-translate**: https://github.com/synchrone/paperless-translate — local LibreTranslate and post-consume workflow, with translation appended to indexed content; also a separate translated document variant with backlink was discussed.
+- Discussion scripts by **Pink-o** (2026-03-05): `translator-queue.py` / `translator-ocr-only.py` attached to #269, including segment-aware line/column grouping, fonts and translation modes. Read and verify source files before reuse.
+- Previously suggested DeepL translation and OCR-only text search variants in the same discussion.
+
+Do not directly copy code before reviewing repository and third-party dependency licenses/attributions. PyMuPDF has dual AGPL/commercial licensing; evaluate redistribution and integration obligations.
+
+## Proposed architecture
+
+### Translation service
+
+`src/paperless_plus/translation/`: provider-agnostic interface, per-block translation, PDF geometry renderer, OCR fallback, task orchestration and tests.
+
+- Reuse the existing `src/paperless_plus/metadata/translation.py` LibreTranslate client after extracting reusable provider logic, but **do not silently truncate long documents**: segment with batching, retries, rate limiting, timeouts, max-size controls and meaningful failures.
+- Provider choices: LibreTranslate first, Ollama/OpenAI-compatible interface later, opt-in cloud services last.
+- Send only necessary text to selected provider; no personal document text in logs.
+
+### PDF extraction and rendering
+
+1. Digital PDF: extract page number, block/span bbox, direction, font size and font style; identify text blocks and multi-column/table areas.
+2. Scanned PDF: use existing OCR where possible, but obtain **geometry** via Tesseract TSV/hOCR or a compatible OCR engine. Plain `Document.content` alone does not contain word coordinates.
+3. Translate per coherent text block/paragraph, preserving identifiers, amounts, dates and proper names when possible.
+4. Produce a **new derivative PDF**, not an overwrite: selectively remove/cover original visible text and insert translated text at bbox, with Unicode/embedded fonts and controlled reflow/shrink/fallback. Handle cropped text, text rotation and background images with tests.
+5. Keep original graphics and tables. Expose side-by-side view as optional second derivative; do not assume pixel-perfect layout in all documents.
+6. Handle selectability and duplicate/missing text layers correctly for searchable output.
+
+### Django model/API and background execution
+
+- One active linked translation Document per `(original document, target language)`, with source revision/hash, provider/model and settings hash recorded for regeneration and deduplication. Use an explicit translation relation, distinct from ordinary document revisions.
+- Store translated PDF as a separate linked Document; store full translated plain text in a language-specific long-text custom field on the original (e.g. `Translation (ru)`). Record status, error, generation timestamp and provenance; inherit owner and ACL from original.
+- Permission-checked API: translate, status, cancel/retry, view/download, list versions and remove derivative. Revalidate document permissions on every read.
+- Run asynchronously in Celery after OCR or on user request. Idempotent locking, retries/backoff and maximum page/size/concurrency restrictions; failed translation never blocks original ingestion.
+- Cache/invalidate on OCR/document version change, respect retention, delete and backup operations.
+
+### UI and search
+
+- Document viewer: language selector **Original / RU / EN / DE / FR / IT / LU (only supported/available variants)**, progress, failure and retry controls.
+- Modes: translated overlay PDF, side-by-side, text-only; independent download.
+- Translation settings: default language/provider, per-user preference, auto-translation workflow action.
+- Index original and translated custom fields and linked documents; group search results by original by default, with an option to show linked translations separately.
+
+## Implementation milestones
+
+- [ ] **P0.** Examine referenced implementations deeply, licenses/dependencies, architecture decision record.
+- [ ] **P1.** Prototype digital PDF rendering: French→Russian + German→English sample fixtures, embedded Cyrillic fonts, unchanged original PDF checksum.
+- [ ] **P2.** OCR geometry for scans and mixed documents, multiple columns, tables, page rotation.
+- [ ] **P3.** Django linked-document relation and custom-field storage/migration, Celery job, permissions, cache, failure handling and API.
+- [ ] **P4.** Viewer language selector, translated/side-by-side modes, progress and independent PDF download.
+- [ ] **P5.** Workflow integration, indexing and search across languages without replacing original OCR text.
+- [ ] **P6.** Provider configuration, quality tuning, long-document batching and privacy controls.
+- [ ] **P7.** End-to-end tests, PostgreSQL, visual comparison fixtures, CI and Docker verification.
+
+## Tests / acceptance criteria
+
+- Original PDF checksum, canonical OCR content and document owner remain identical after translation.
+- Digital and scanned single-page/multi-page sample PDFs produce readable translated PDF with correct page count, intact graphics, fit-to-box behavior and correct RTL/vertical-text fallback behavior.
+- French and German source documents can generate Russian text using a font containing Cyrillic glyphs.
+- Full original and translated custom fields searchable; linked translations can be opened individually and grouped under the original.
+- Unauthorized users cannot request or download derivatives or query cached translations.
+- Cancelling or failure retains all original artifacts; retries are idempotent.
+- Local provider remains local; cloud translation only happens after explicit selection.
+- CI tests include fixture-based PDFs, bbox assertions, extraction of translated text, and image diffs with tolerances.
+
+## Deliberate limitations
+
+Initial implementation will not guarantee pixel-perfect typography, complex formulas, perfect OCR, or support every writing direction. Do not silently modify archived/legal documents.
+
+## Current development prerequisite
+
+The existing `feature/auto-metadata` PR has passed backend, frontend and Docker CI but **lint failed** (Prettier and Ruff auto-format/auto-fix). Fix the lint gate before merging; add proper native Auto Metadata functional tests for API/workflow behavior.
+
+## Hierarchical storage and linked-document synchronization
+
+User decision: nested storage folders must correspond to physical filesystem paths. All translated documents must reside alongside their original and follow its storage path changes.
+
+- Extend the existing StoragePath and filename/move mechanisms rather than introduce a competing file manager. Inspect current template and migration behavior first; preserve existing installations and support nested paths.
+- Example: `Finance/Banks/Spuerkeess/2026/Payment.pdf`, `Payment_ru.pdf`, `Payment_fr.pdf`. Add language suffix before extension to the original filename stem; translated document title is original title plus suffix.
+- Original is authoritative for storage path, title, owner and access permissions. Synchronize linked translations on changes; do not allow independent moves to silently break the invariant. Keep original/archive media roots distinct where required by Paperless.
+- Validate path components, prevent traversal and symlink escapes, handle filename collisions deterministically without overwriting existing files. Coordinate database and filesystem updates with locking, retryable operations and reconciliation after partial failures; do not claim filesystem moves are transactional with the database.
+- Exclude generated translations from automatic translation and metadata extraction loops. On source revision change mark translations stale and allow regeneration without duplicate active documents.
+- Proposed lifecycle: trash/restore follows original; permanent deletion of linked translations requires explicit confirmation or documented cascade policy. Deleting a translation must never delete the original.
+- UI: expandable folder tree, folder navigation, move/rename original with linked translations, related documents and language selector. Existing storage path templates remain supported.
+- Tests: nested paths, rename and move propagation, concurrent translation and move, permission changes, collisions, rollback/reconciliation, trash/restore, backup/export/import, migration from existing storage paths, no recursion and unchanged original checksum.
+
+Storage hierarchy and synchronization should be implemented and tested before enabling automatic PDF translation in production.
+
+## Filesystem tag views (user requirement)
+
+Create a managed `tags/` tree alongside the physical document storage tree. Each hierarchical tag maps to a nested directory. Documents remain physically stored according to StoragePath; tag views contain links only, never duplicate PDFs.
+
+- Support relative Linux symbolic links and Windows Shell Link (.lnk) files with relative target paths. Independently configurable output types: Linux, Windows, both, disabled. Use actual binary Shell Link format, not URL shortcuts. Validate Windows Explorer behavior on local disks and SMB shares; relative resolution depends on client and share configuration. Linux symlink access over SMB also depends on server/client settings.
+- Example: `tags/CNS/Счета CNS/Facture.pdf` symlink targets `../../../documents/Медицина/2026/Facture.pdf`; companion `Facture.pdf.lnk` uses equivalent relative Windows path. Both trees must be exposed within the same accessible root for portability.
+- Configurable hierarchy policy: ALL_ASSIGNED (links in every explicitly assigned tag) or DEEPEST_ASSIGNED (omit any assigned tag that is an ancestor of another assigned tag on the same document). Preserve independent branches and sibling tags. Example: CNS + CNS/Счета CNS + Неоплаченные yields three directories in ALL_ASSIGNED and two in DEEPEST_ASSIGNED. A parent-only assignment still creates a parent link. Proposed default: DEEPEST_ASSIGNED.
+- Reconcile links on tag assignment/removal, tag rename/reparent/delete, document rename/move/trash/restore/delete, translation creation and changes, and policy changes. Proposed behavior: linked translations inherit original tags and appear alongside original in tag views; make inclusion configurable.
+- Use managed manifest/ownership tracking, deterministic collision handling (document ID suffix when needed), Windows-safe names, Unicode normalization, relative path calculation and root containment. Never follow untrusted symlinks or delete target files when removing links. Do not remove unrelated user files. Provide dry-run/rebuild and repair operations, background reconciliation, and tests for interrupted updates.
+- Filesystem access bypasses Django permissions: enable only for trusted administrators or explicitly permission-scoped exports/shares. Do not expose a global tag tree to ordinary users with different document ACLs. Preserve existing Paperless media roots and backup/export compatibility.
+- Tests: parent/child/sibling/unrelated tag assignments, mode switch, relative target portability after moving the entire root, Windows .lnk parsing and actual Explorer/SMB integration, collisions, path traversal, rename/move propagation, trash/restore, permission isolation, no physical duplication.
+
+Implement after hierarchical storage and linked-document synchronization; inspect existing tag hierarchy and filename machinery before adding models.
+
+## SMB ingestion and folder-aware consumption (user requirement)
+
+Recommend read-only SMB access to managed documents and tags, with a separate writable consume tree. Expose documents and tags within a common accessible root so relative links can resolve. Reuse existing Paperless consumer, recursive watching and storage path mechanisms; inspect current implementation before extending.
+
+- Mirror configured hierarchical storage folders under consume/. Resolve incoming relative directory to an explicit StoragePath ID before ingestion, e.g. consume/Medical/CNS/2026/Facture.pdf -> documents/Medical/CNS/2026/Facture.pdf. Preserve existing archive/original media root conventions; these paths are logical examples.
+- Proposed configurable handling for unknown folders: reject/quarantine, create a storage folder if explicitly enabled and authorized, or use a configured default. Do not silently route to an unrelated folder.
+- Optional separate consume-by-tags tree: assign the deepest tag or all ancestor tags according to independent ingestion settings. Do not watch generated tags links or archive directories as consumer inputs. Optional folder-specific default tags, document type, correspondent and workflows. Define precedence between folder routing and workflow overrides (proposed: explicit folder routing wins unless a workflow explicitly opts to override).
+- Wait for completed uploads (stable size/mtime, configurable polling, temporary extension exclusion); avoid symlink traversal, path escapes, partial files and duplicate imports. Use existing duplicate detection, retries, error/quarantine and status reporting. Remove input only after successful durable ingestion; preserve failed inputs for recovery. Never delete or overwrite archive files through SMB ingestion.
+- SMB recommendations: read-only archive and tag views, writable authenticated consume share, least-privilege service account, no anonymous write. Shared filesystem access bypasses application ACLs; use separate permission-scoped shares if necessary. Do not assume SMB uploader identity is available to the consumer; use explicitly configured per-share/folder ownership and permissions.
+- UI: enable folder mirroring, select unknown-folder behavior, configure per-folder defaults, show import status and errors, rebuild folder tree. Synchronize folder rename/move with ingestion mappings safely.
+- Tests: nested upload, partial copy, duplicate, unknown folder, permissions, workflow precedence, rename during upload, failed import recovery, SMB polling and no recursive import of translations or tag links.

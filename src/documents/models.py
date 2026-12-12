@@ -1905,6 +1905,11 @@ class WorkflowAction(models.Model):
             _("Apply AI suggestions"),
         )
 
+        EXTRACT_METADATA = (
+            9,
+            _("Extract metadata"),
+        )
+
     class AISuggestionField(models.TextChoices):
         TITLE = ("title", _("Title"))
         TAGS = ("tags", _("Tags"))
@@ -2148,6 +2153,20 @@ class WorkflowAction(models.Model):
         help_text=_(
             "Passwords to try when removing PDF protection. Separate with commas or new lines.",
         ),
+    )
+
+    metadata_rules = models.JSONField(
+        _("metadata extraction rules"),
+        default=list,
+        blank=True,
+        help_text=_(
+            "Regular expression rules for extracting document metadata.",
+        ),
+    )
+
+    metadata_overwrite_existing = models.BooleanField(
+        _("overwrite existing metadata"),
+        default=False,
     )
 
     ai_suggestion_fields = models.JSONField(

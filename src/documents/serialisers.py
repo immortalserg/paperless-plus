@@ -3329,12 +3329,29 @@ class WorkflowActionSerializer(serializers.ModelSerializer[WorkflowAction]):
             "email",
             "webhook",
             "passwords",
+            "metadata_rules",
+            "metadata_overwrite_existing",
             "ai_suggestion_fields",
             "ai_create_missing",
             "ai_overwrite_existing",
         ]
 
+    def validate_metadata_rules(self, value):
+        from paperless_plus.metadata.rules import validate_rules
+
+        try:
+            return validate_rules(value)
+        except (ValueError, TypeError) as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+
     def validate(self, attrs):
+        if attrs.get("type") == WorkflowAction.WorkflowActionType.EXTRACT_METADATA:
+            rules = attrs.get("metadata_rules", [])
+            if not any(rule["enabled"] for rule in rules):
+                raise serializers.ValidationError(
+                    {"metadata_rules": "At least one enabled rule is required"},
+                )
+
         if "assign_title" in attrs and attrs["assign_title"] is not None:
             if len(attrs["assign_title"]) == 0:
                 # Empty strings treated as None to avoid unexpected behavior
@@ -3470,6 +3487,24 @@ class WorkflowSerializer(serializers.ModelSerializer[Workflow]):
                 self.instance.triggers.exclude(
                     type=WorkflowTrigger.WorkflowTriggerType.CONSUMPTION,
                 ).exists()
+            )
+
+        if "actions" in attrs:
+            has_metadata_action = any(
+                action.get("type") == WorkflowAction.WorkflowActionType.EXTRACT_METADATA
+                for action in attrs["actions"]
+            )
+        else:
+            has_metadata_action = self.instance is not None and (
+                self.instance.actions.filter(
+                    type=WorkflowAction.WorkflowActionType.EXTRACT_METADATA,
+                ).exists()
+            )
+
+        if has_metadata_action and not has_non_consumption_trigger:
+            raise serializers.ValidationError(
+                "Extract metadata actions require a trigger other than "
+                "consumption started",
             )
 
         # Remote OCR can only work with consumption triggers
