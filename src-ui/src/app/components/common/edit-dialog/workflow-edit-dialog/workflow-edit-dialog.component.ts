@@ -31,6 +31,7 @@ import { SETTINGS_KEYS } from 'src/app/data/ui-settings'
 import { Workflow } from 'src/app/data/workflow'
 import {
   AISuggestionField,
+  MetadataRule,
   WorkflowAction,
   WorkflowActionType,
 } from 'src/app/data/workflow-action'
@@ -161,6 +162,10 @@ export const WORKFLOW_ACTION_OPTIONS = [
   {
     id: WorkflowActionType.ApplyAiSuggestions,
     name: $localize`Apply AI suggestions`,
+  },
+  {
+    id: WorkflowActionType.ExtractMetadata,
+    name: $localize`Extract metadata`,
   },
 ]
 
@@ -660,6 +665,18 @@ export class WorkflowEditDialogComponent
         formWorkflow.actions?.some(
           (action) => action.type === WorkflowActionType.ApplyAiSuggestions
         ))
+    if (
+      formWorkflow?.triggers?.length &&
+      !formWorkflow.triggers.some(
+        (trigger) => trigger.type !== WorkflowTriggerType.Consumption
+      ) &&
+      !formWorkflow.actions?.some(
+        (action) => action.type === WorkflowActionType.ExtractMetadata
+      )
+    ) {
+      allowed = allowed.filter((a) => a.id !== WorkflowActionType.ExtractMetadata)
+    }
+
     if (!aiSuggestionsUsable) {
       allowed = allowed.filter(
         (a) => a.id !== WorkflowActionType.ApplyAiSuggestions
@@ -1317,6 +1334,12 @@ export class WorkflowEditDialogComponent
         passwords: new FormControl(
           this.formatPasswords(action.passwords ?? [])
         ),
+        metadata_rules: new FormArray(
+          (action.metadata_rules ?? []).map((rule) => this.metadataRuleGroup(rule))
+        ),
+        metadata_overwrite_existing: new FormControl(
+          !!action.metadata_overwrite_existing
+        ),
         ai_suggestion_fields: new FormControl(
           action.ai_suggestion_fields ?? []
         ),
@@ -1325,6 +1348,33 @@ export class WorkflowEditDialogComponent
       }),
       { emitEvent }
     )
+  }
+
+  private metadataRuleGroup(rule: Partial<MetadataRule> = {}): FormGroup {
+    return new FormGroup({
+      name: new FormControl(rule.name ?? `rule_${crypto.randomUUID()}`),
+      label: new FormControl(rule.label ?? ''),
+      pattern: new FormControl(rule.pattern ?? ''),
+      target: new FormControl(rule.target ?? 'custom_field'),
+      field_id: new FormControl(rule.field_id ?? null),
+      transform: new FormControl(rule.transform ?? 'text'),
+      prefix: new FormControl(rule.prefix ?? ''),
+      currency: new FormControl(rule.currency ?? 'EUR'),
+      enabled: new FormControl(rule.enabled ?? true),
+      required: new FormControl(rule.required ?? false),
+    })
+  }
+
+  metadataRules(group: FormGroup): FormArray {
+    return group.get('metadata_rules') as FormArray
+  }
+
+  addMetadataRule(group: FormGroup) {
+    this.metadataRules(group).push(this.metadataRuleGroup())
+  }
+
+  removeMetadataRule(group: FormGroup, index: number) {
+    this.metadataRules(group).removeAt(index)
   }
 
   private formatPasswords(passwords: string[] = []): string {
