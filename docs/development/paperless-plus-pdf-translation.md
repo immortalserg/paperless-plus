@@ -120,3 +120,15 @@ Create a managed `tags/` tree alongside the physical document storage tree. Each
 - Tests: parent/child/sibling/unrelated tag assignments, mode switch, relative target portability after moving the entire root, Windows .lnk parsing and actual Explorer/SMB integration, collisions, path traversal, rename/move propagation, trash/restore, permission isolation, no physical duplication.
 
 Implement after hierarchical storage and linked-document synchronization; inspect existing tag hierarchy and filename machinery before adding models.
+
+## SMB ingestion and folder-aware consumption (user requirement)
+
+Recommend read-only SMB access to managed documents and tags, with a separate writable consume tree. Expose documents and tags within a common accessible root so relative links can resolve. Reuse existing Paperless consumer, recursive watching and storage path mechanisms; inspect current implementation before extending.
+
+- Mirror configured hierarchical storage folders under consume/. Resolve incoming relative directory to an explicit StoragePath ID before ingestion, e.g. consume/Medical/CNS/2026/Facture.pdf -> documents/Medical/CNS/2026/Facture.pdf. Preserve existing archive/original media root conventions; these paths are logical examples.
+- Proposed configurable handling for unknown folders: reject/quarantine, create a storage folder if explicitly enabled and authorized, or use a configured default. Do not silently route to an unrelated folder.
+- Optional separate consume-by-tags tree: assign the deepest tag or all ancestor tags according to independent ingestion settings. Do not watch generated tags links or archive directories as consumer inputs. Optional folder-specific default tags, document type, correspondent and workflows. Define precedence between folder routing and workflow overrides (proposed: explicit folder routing wins unless a workflow explicitly opts to override).
+- Wait for completed uploads (stable size/mtime, configurable polling, temporary extension exclusion); avoid symlink traversal, path escapes, partial files and duplicate imports. Use existing duplicate detection, retries, error/quarantine and status reporting. Remove input only after successful durable ingestion; preserve failed inputs for recovery. Never delete or overwrite archive files through SMB ingestion.
+- SMB recommendations: read-only archive and tag views, writable authenticated consume share, least-privilege service account, no anonymous write. Shared filesystem access bypasses application ACLs; use separate permission-scoped shares if necessary. Do not assume SMB uploader identity is available to the consumer; use explicitly configured per-share/folder ownership and permissions.
+- UI: enable folder mirroring, select unknown-folder behavior, configure per-folder defaults, show import status and errors, rebuild folder tree. Synchronize folder rename/move with ingestion mappings safely.
+- Tests: nested upload, partial copy, duplicate, unknown folder, permissions, workflow precedence, rename during upload, failed import recovery, SMB polling and no recursive import of translations or tag links.
