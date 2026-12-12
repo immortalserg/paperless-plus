@@ -8,9 +8,7 @@ from documents.models import CustomField
 from documents.models import CustomFieldInstance
 from documents.models import Document
 from documents.models import WorkflowAction
-
 from paperless_plus.metadata.executor import execute_metadata_action
-
 
 pytestmark = pytest.mark.django_db
 
@@ -73,10 +71,13 @@ def test_repeated_execution(document, amount_field, action):
     assert execute_metadata_action(action, document)
     assert not execute_metadata_action(action, document)
 
-    assert CustomFieldInstance.objects.filter(
-        document=document,
-        field=amount_field,
-    ).count() == 1
+    assert (
+        CustomFieldInstance.objects.filter(
+            document=document,
+            field=amount_field,
+        ).count()
+        == 1
+    )
 
 
 def test_preserve_existing(document, amount_field, action):
