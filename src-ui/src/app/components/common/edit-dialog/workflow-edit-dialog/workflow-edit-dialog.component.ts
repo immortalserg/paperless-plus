@@ -1356,7 +1356,9 @@ export class WorkflowEditDialogComponent
 
   private metadataRuleGroup(rule: Partial<MetadataRule> = {}): FormGroup {
     return new FormGroup({
-      name: new FormControl(rule.name ?? `rule_${Date.now()}_${Math.random().toString(36).slice(2)}`),
+      name: new FormControl(
+        rule.name ?? `rule_${Date.now()}_${Math.random().toString(36).slice(2)}`
+      ),
       label: new FormControl(rule.label ?? ''),
       pattern: new FormControl(rule.pattern ?? ''),
       target: new FormControl(rule.target ?? 'custom_field'),
