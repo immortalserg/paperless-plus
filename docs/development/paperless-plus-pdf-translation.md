@@ -1,6 +1,6 @@
 # Paperless Plus — layout-preserving PDF translation
 
-**Status:** Planned — research completed; implementation not started.  
+**Status:** Planned — research completed; implementation not started.
 **Primary discussion:** https://github.com/paperless-ngx/paperless-ngx/discussions/269
 
 ## Desired behavior
@@ -64,13 +64,13 @@ Do not directly copy code before reviewing repository and third-party dependency
 
 ## Implementation milestones
 
-- [ ] **P0.** Examine referenced implementations deeply, licenses/dependencies, architecture decision record.  
-- [ ] **P1.** Prototype digital PDF rendering: French→Russian + German→English sample fixtures, embedded Cyrillic fonts, unchanged original PDF checksum.  
-- [ ] **P2.** OCR geometry for scans and mixed documents, multiple columns, tables, page rotation.  
-- [ ] **P3.** Django linked-document relation and custom-field storage/migration, Celery job, permissions, cache, failure handling and API.  
-- [ ] **P4.** Viewer language selector, translated/side-by-side modes, progress and independent PDF download.  
-- [ ] **P5.** Workflow integration, indexing and search across languages without replacing original OCR text.  
-- [ ] **P6.** Provider configuration, quality tuning, long-document batching and privacy controls.  
+- [ ] **P0.** Examine referenced implementations deeply, licenses/dependencies, architecture decision record.
+- [ ] **P1.** Prototype digital PDF rendering: French→Russian + German→English sample fixtures, embedded Cyrillic fonts, unchanged original PDF checksum.
+- [ ] **P2.** OCR geometry for scans and mixed documents, multiple columns, tables, page rotation.
+- [ ] **P3.** Django linked-document relation and custom-field storage/migration, Celery job, permissions, cache, failure handling and API.
+- [ ] **P4.** Viewer language selector, translated/side-by-side modes, progress and independent PDF download.
+- [ ] **P5.** Workflow integration, indexing and search across languages without replacing original OCR text.
+- [ ] **P6.** Provider configuration, quality tuning, long-document batching and privacy controls.
 - [ ] **P7.** End-to-end tests, PostgreSQL, visual comparison fixtures, CI and Docker verification.
 
 ## Tests / acceptance criteria
