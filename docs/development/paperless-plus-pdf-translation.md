@@ -14,7 +14,7 @@ Translate PDF text **in place** as a separate rendered PDF variant, without modi
 3. Translate using **self-hosted LibreTranslate** by default. Allow optional Ollama and explicitly opt-in remote providers.
 4. Support both digital PDFs and scanned/image-only PDFs.
 5. Allow translation from the document viewer or a post-OCR workflow.
-6. Keep translations associated with a **single Paperless document**, not a new unowned/independent document.
+6. Create a separate linked Paperless Document for each target language, with its own ID and a title ending in the language code (e.g. `_ru`, `_fr`).
 7. Make both original text and translated text searchable without overwriting canonical OCR content.
 8. Preserve original permissions, safely clean up derivatives, and avoid recursive translation.
 
@@ -49,8 +49,8 @@ Do not directly copy code before reviewing repository and third-party dependency
 
 ### Django model/API and background execution
 
-- One translation variant record per `(document, source revision/hash, target language, provider/model, settings hash)`.
-- Store derivative PDF and translated plain text separately, with status, error, generation timestamp, provenance and owner/ACL inherited from document.
+- One active linked translation Document per `(original document, target language)`, with source revision/hash, provider/model and settings hash recorded for regeneration and deduplication. Use an explicit translation relation, distinct from ordinary document revisions.
+- Store translated PDF as a separate linked Document; store full translated plain text in a language-specific long-text custom field on the original (e.g. `Translation (ru)`). Record status, error, generation timestamp and provenance; inherit owner and ACL from original.
 - Permission-checked API: translate, status, cancel/retry, view/download, list versions and remove derivative. Revalidate document permissions on every read.
 - Run asynchronously in Celery after OCR or on user request. Idempotent locking, retries/backoff and maximum page/size/concurrency restrictions; failed translation never blocks original ingestion.
 - Cache/invalidate on OCR/document version change, respect retention, delete and backup operations.
@@ -60,14 +60,14 @@ Do not directly copy code before reviewing repository and third-party dependency
 - Document viewer: language selector **Original / RU / EN / DE / FR / IT / LU (only supported/available variants)**, progress, failure and retry controls.
 - Modes: translated overlay PDF, side-by-side, text-only; independent download.
 - Translation settings: default language/provider, per-user preference, auto-translation workflow action.
-- Index original and translated text as separately identifiable fields; searching either should return the single canonical document, not a second duplicate.
+- Index original and translated custom fields and linked documents; group search results by original by default, with an option to show linked translations separately.
 
 ## Implementation milestones
 
 - [ ] **P0.** Examine referenced implementations deeply, licenses/dependencies, architecture decision record.  
 - [ ] **P1.** Prototype digital PDF rendering: French→Russian + German→English sample fixtures, embedded Cyrillic fonts, unchanged original PDF checksum.  
 - [ ] **P2.** OCR geometry for scans and mixed documents, multiple columns, tables, page rotation.  
-- [ ] **P3.** Django variant storage/migration, Celery job, permissions, cache, failure handling and API.  
+- [ ] **P3.** Django linked-document relation and custom-field storage/migration, Celery job, permissions, cache, failure handling and API.  
 - [ ] **P4.** Viewer language selector, translated/side-by-side modes, progress and independent PDF download.  
 - [ ] **P5.** Workflow integration, indexing and search across languages without replacing original OCR text.  
 - [ ] **P6.** Provider configuration, quality tuning, long-document batching and privacy controls.  
@@ -78,7 +78,7 @@ Do not directly copy code before reviewing repository and third-party dependency
 - Original PDF checksum, canonical OCR content and document owner remain identical after translation.
 - Digital and scanned single-page/multi-page sample PDFs produce readable translated PDF with correct page count, intact graphics, fit-to-box behavior and correct RTL/vertical-text fallback behavior.
 - French and German source documents can generate Russian text using a font containing Cyrillic glyphs.
-- Full original and translation searchable; matching results show one canonical document.
+- Full original and translated custom fields searchable; linked translations can be opened individually and grouped under the original.
 - Unauthorized users cannot request or download derivatives or query cached translations.
 - Cancelling or failure retains all original artifacts; retries are idempotent.
 - Local provider remains local; cloud translation only happens after explicit selection.
@@ -91,3 +91,18 @@ Initial implementation will not guarantee pixel-perfect typography, complex form
 ## Current development prerequisite
 
 The existing `feature/auto-metadata` PR has passed backend, frontend and Docker CI but **lint failed** (Prettier and Ruff auto-format/auto-fix). Fix the lint gate before merging; add proper native Auto Metadata functional tests for API/workflow behavior.
+
+## Hierarchical storage and linked-document synchronization
+
+User decision: nested storage folders must correspond to physical filesystem paths. All translated documents must reside alongside their original and follow its storage path changes.
+
+- Extend the existing StoragePath and filename/move mechanisms rather than introduce a competing file manager. Inspect current template and migration behavior first; preserve existing installations and support nested paths.
+- Example: `Finance/Banks/Spuerkeess/2026/Payment.pdf`, `Payment_ru.pdf`, `Payment_fr.pdf`. Add language suffix before extension to the original filename stem; translated document title is original title plus suffix.
+- Original is authoritative for storage path, title, owner and access permissions. Synchronize linked translations on changes; do not allow independent moves to silently break the invariant. Keep original/archive media roots distinct where required by Paperless.
+- Validate path components, prevent traversal and symlink escapes, handle filename collisions deterministically without overwriting existing files. Coordinate database and filesystem updates with locking, retryable operations and reconciliation after partial failures; do not claim filesystem moves are transactional with the database.
+- Exclude generated translations from automatic translation and metadata extraction loops. On source revision change mark translations stale and allow regeneration without duplicate active documents.
+- Proposed lifecycle: trash/restore follows original; permanent deletion of linked translations requires explicit confirmation or documented cascade policy. Deleting a translation must never delete the original.
+- UI: expandable folder tree, folder navigation, move/rename original with linked translations, related documents and language selector. Existing storage path templates remain supported.
+- Tests: nested paths, rename and move propagation, concurrent translation and move, permission changes, collisions, rollback/reconciliation, trash/restore, backup/export/import, migration from existing storage paths, no recursion and unchanged original checksum.
+
+Storage hierarchy and synchronization should be implemented and tested before enabling automatic PDF translation in production.
