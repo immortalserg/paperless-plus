@@ -463,6 +463,44 @@
           </div>
         </div>
       }
+      @case (WorkflowActionType.ExtractMetadata) {
+        <p class="text-muted small" i18n>Extract values from OCR text using regular expressions. The first capture group supplies the value.</p>
+        <pngx-input-switch i18n-title title="Overwrite existing values" formControlName="metadata_overwrite_existing"></pngx-input-switch>
+        <div formArrayName="metadata_rules">
+          @for (rule of metadataRules(formGroup).controls; track rule; let ruleIndex = $index) {
+            <div class="border rounded p-3 mb-3" [formGroupName]="ruleIndex">
+              <pngx-input-text i18n-title title="Rule label" formControlName="label"></pngx-input-text>
+              <pngx-input-text i18n-title title="Regular expression" formControlName="pattern"></pngx-input-text>
+              <label class="form-label" i18n>Target</label>
+              <select class="form-select mb-2" formControlName="target">
+                <option value="custom_field" i18n>Custom field</option>
+                <option value="title" i18n>Document title</option>
+                <option value="correspondent" i18n>Correspondent</option>
+              </select>
+              @if (rule.get('target').value === 'custom_field') {
+                <pngx-input-select i18n-title title="Custom field" [items]="customFields()" formControlName="field_id"></pngx-input-select>
+              }
+              <label class="form-label" i18n>Transform</label>
+              <select class="form-select mb-2" formControlName="transform">
+                <option value="text" i18n>Text</option>
+                <option value="uppercase" i18n>Uppercase</option>
+                <option value="lowercase" i18n>Lowercase</option>
+                <option value="compact" i18n>Remove whitespace</option>
+                <option value="decimal" i18n>Decimal</option>
+                <option value="monetary" i18n>Monetary</option>
+              </select>
+              @if (rule.get('transform').value === 'monetary') {
+                <pngx-input-text i18n-title title="Currency code" formControlName="currency"></pngx-input-text>
+              }
+              <pngx-input-text i18n-title title="Prefix" formControlName="prefix"></pngx-input-text>
+              <pngx-input-switch i18n-title title="Required" formControlName="required"></pngx-input-switch>
+              <pngx-input-switch i18n-title title="Enabled" formControlName="enabled"></pngx-input-switch>
+              <button type="button" class="btn btn-outline-danger btn-sm" (click)="removeMetadataRule(formGroup, ruleIndex)" i18n>Remove rule</button>
+            </div>
+          }
+        </div>
+        <button type="button" class="btn btn-outline-primary btn-sm" (click)="addMetadataRule(formGroup)" i18n>Add rule</button>
+      }
       @case (WorkflowActionType.ApplyAiSuggestions) {
         <div class="row">
           <div class="col">
