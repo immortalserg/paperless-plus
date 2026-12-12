@@ -303,6 +303,45 @@ describe('WorkflowEditDialogComponent', () => {
     )
   })
 
+  it('should edit and preserve metadata extraction rules', () => {
+    component.object = {
+      ...workflow,
+      triggers: [{ type: WorkflowTriggerType.DocumentAdded }],
+      actions: [{ type: WorkflowActionType.ExtractMetadata }],
+    }
+    component.ngOnInit()
+    const group = component.actionFields.at(0) as FormGroup
+    expect(component.actionTypeOptions.map((a) => a.id)).toContain(
+      WorkflowActionType.ExtractMetadata
+    )
+    component.addMetadataRule(group)
+    const rules = component.metadataRules(group)
+    rules.at(0).patchValue({
+      label: 'Reference',
+      pattern: 'Reference: (.*)',
+      target: 'title',
+      required: true,
+    })
+    expect(group.value.metadata_rules[0]).toMatchObject({
+      label: 'Reference',
+      pattern: 'Reference: (.*)',
+      target: 'title',
+      required: true,
+      enabled: true,
+    })
+    component.addMetadataRule(group)
+    component.removeMetadataRule(group, 1)
+    expect(rules.length).toBe(1)
+    component.object = {
+      ...component.object,
+      actions: [group.value],
+    }
+    component.ngOnInit()
+    expect(component.actionFields.at(0).value.metadata_rules).toEqual(
+      rules.value
+    )
+  })
+
   it('should offer remote OCR only for consumption workflows', () => {
     setActionSettings()
 
