@@ -1,6 +1,9 @@
 """Safe, configurable OCR capture rules for Paperless-ngx."""
+
+from decimal import Decimal
+from decimal import InvalidOperation
+
 import regex as re
-from decimal import Decimal, InvalidOperation
 
 TARGETS = {"custom_field", "title", "correspondent"}
 TRANSFORMS = {"text", "uppercase", "lowercase", "compact", "decimal", "monetary"}
@@ -36,7 +39,9 @@ def validate_rules(rules):
             raise ValueError(f"Rule {index + 1}: invalid ISO currency")
         try:
             field_id = int(raw.get("field_id") or 0)
-            compiled = re.compile(pattern, re.IGNORECASE | re.MULTILINE) if pattern else None
+            compiled = (
+                re.compile(pattern, re.IGNORECASE | re.MULTILINE) if pattern else None
+            )
         except (TypeError, ValueError, re.error) as exc:
             raise ValueError(f"Rule {index + 1}: regex/field error: {exc}") from exc
         if enabled and compiled and compiled.groups < 1:
@@ -45,9 +50,20 @@ def validate_rules(rules):
             raise ValueError(f"Rule {index + 1}: choose a Paperless field")
         if field_id < 0:
             raise ValueError(f"Rule {index + 1}: invalid field ID")
-        result.append(dict(name=name, label=label, pattern=pattern, target=target,
-                           field_id=field_id, transform=transform, prefix=prefix,
-                           currency=currency, enabled=enabled, required=required))
+        result.append(
+            dict(
+                name=name,
+                label=label,
+                pattern=pattern,
+                target=target,
+                field_id=field_id,
+                transform=transform,
+                prefix=prefix,
+                currency=currency,
+                enabled=enabled,
+                required=required,
+            )
+        )
     return result
 
 
@@ -126,7 +142,15 @@ def extraction_preview(content, rules):
     mappings = extract_rules(content, rules)
     if mappings is None:
         return {"matched": False, "mappings": []}
-    return {"matched": True, "mappings": [
-        {"rule": r["label"], "target": r["target"], "field_id": r["field_id"],
-         "value": r["value"]} for r in mappings
-    ]}
+    return {
+        "matched": True,
+        "mappings": [
+            {
+                "rule": r["label"],
+                "target": r["target"],
+                "field_id": r["field_id"],
+                "value": r["value"],
+            }
+            for r in mappings
+        ],
+    }
