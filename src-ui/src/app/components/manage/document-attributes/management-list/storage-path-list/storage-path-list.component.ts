@@ -55,6 +55,39 @@ export class StoragePathListComponent extends ManagementListComponent<StoragePat
     ]
   }
 
+  protected override filterData(data: StoragePath[]): StoragePath[] {
+    const ids = new Set(data.map((folder) => folder.id))
+    const visited = new Set<number>()
+    const ordered: StoragePath[] = []
+    const visit = (folder: StoragePath) => {
+      if (visited.has(folder.id)) return
+      visited.add(folder.id)
+      ordered.push(folder)
+      data
+        .filter((child) => child.parent === folder.id)
+        .forEach(visit)
+    }
+    data
+      .filter((folder) => !ids.has(folder.parent))
+      .forEach(visit)
+    data.forEach(visit)
+    return ordered
+  }
+
+  override getRowDepth(folder: StoragePath): number {
+    const seen = new Set([folder.id])
+    let parent = folder.parent
+    let depth = 0
+    while (parent != null && !seen.has(parent)) {
+      const ancestor = this.data().find((item) => item.id === parent)
+      if (!ancestor) break
+      seen.add(parent)
+      depth++
+      parent = ancestor.parent
+    }
+    return depth
+  }
+
   getDeleteMessage(object: StoragePath) {
     return $localize`Do you really want to delete the storage path "${object.name}"?`
   }
