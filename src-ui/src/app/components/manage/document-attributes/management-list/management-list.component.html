@@ -56,7 +56,7 @@
         </tr>
       }
       @for (object of data(); track object) {
-        <ng-container [ngTemplateOutlet]="objectRow" [ngTemplateOutletContext]="{ object: object, depth: 0 }"></ng-container>
+        <ng-container [ngTemplateOutlet]="objectRow" [ngTemplateOutletContext]="{ object: object, depth: getRowDepth(object) }"></ng-container>
       }
     </tbody>
   </table>
