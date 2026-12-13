@@ -1,3 +1,18 @@
+@if (canAnalyzeStorage()) {
+  <div class="mb-3">
+    <button type="button" class="btn btn-outline-secondary" [disabled]="storagePlanLoading()" (click)="analyzeStorage()" i18n>Analyze storage</button>
+    @if (storagePlanLoading()) {
+      <span class="ms-2" role="status" i18n>Analyzing files...</span>
+    }
+    @if (storagePlanError()) {
+      <div class="alert alert-danger mt-2" i18n>Storage analysis failed.</div>
+    }
+    @if (storagePlan()) {
+      <pre class="border rounded p-2 mt-2 overflow-auto" style="max-height: 24rem">{{ storagePlan() }}</pre>
+      <button type="button" class="btn btn-sm btn-outline-secondary" (click)="storagePlan.set('')" i18n>Close analysis</button>
+    }
+  </div>
+}
 <div class="mb-3">
   <button type="button" class="btn btn-outline-secondary" (click)="treeMode.set(!treeMode())">
     @if (treeMode()) {
