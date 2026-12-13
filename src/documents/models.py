@@ -2522,6 +2522,9 @@ class StorageSyncRun(models.Model):
     skipped = models.PositiveIntegerField(default=0)
     errors = models.PositiveIntegerField(default=0)
 
+    def __str__(self) -> str:
+        return self.task_id
+
 
 class StorageSyncEntry(models.Model):
     run = models.ForeignKey(
@@ -2542,3 +2545,6 @@ class StorageSyncEntry(models.Model):
                 name="unique_storage_sync_document",
             ),
         ]
+
+    def __str__(self) -> str:
+        return f"{self.run_id}: {self.document_id}"
