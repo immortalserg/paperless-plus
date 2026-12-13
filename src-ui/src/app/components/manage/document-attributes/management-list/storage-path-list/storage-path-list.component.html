@@ -1,5 +1,20 @@
 @if (canAnalyzeStorage()) {
   <div class="mb-3">
+    <label class="form-check">
+      <input type="checkbox" class="form-check-input" [ngModel]="syncConfirmed()" (ngModelChange)="syncConfirmed.set($event)" />
+      <span class="form-check-label" i18n>I confirm that document files may be moved.</span>
+    </label>
+    <button type="button" class="btn btn-outline-warning" [disabled]="!syncConfirmed() || syncSubmitting() || !!syncTaskId()" (click)="synchronizeStorage()" i18n>Synchronize storage</button>
+    @if (syncTaskId()) {
+      <div class="alert alert-info mt-2">
+        <span i18n>Synchronization queued.</span> {{ syncTaskId() }}
+      </div>
+    }
+    @if (syncError()) {
+      <div class="alert alert-danger mt-2" i18n>Could not start synchronization.</div>
+    }
+  </div>
+  <div class="mb-3">
     <button type="button" class="btn btn-outline-secondary" [disabled]="storagePlanLoading()" (click)="analyzeStorage()" i18n>Analyze storage</button>
     @if (storagePlanLoading()) {
       <span class="ms-2" role="status" i18n>Analyzing files...</span>
