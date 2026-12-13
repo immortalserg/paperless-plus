@@ -1433,7 +1433,9 @@ export class WorkflowEditDialogComponent
             !['custom_field', 'title', 'correspondent'].includes(rule.target)
         )
       ) {
-        throw new Error($localize`Invalid metadata rules or rule limit exceeded.`)
+        throw new Error(
+          $localize`Invalid metadata rules or rule limit exceeded.`
+        )
       }
       const imported = rules.map((rule) =>
         this.metadataRuleGroup({
