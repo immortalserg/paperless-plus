@@ -254,6 +254,7 @@ from documents.tasks import consume_file
 from documents.tasks import empty_trash
 from documents.tasks import llmindex_index
 from documents.tasks import sanity_check
+from documents.tasks import synchronize_storage
 from documents.tasks import train_classifier
 from documents.tasks import update_document_parent_tags
 from documents.utils import get_boolean
@@ -4264,7 +4265,7 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
     ordering_fields = ("name", "path", "matching_algorithm", "match", "document_count")
 
     def get_permissions(self):
-        if self.action == "storage_plan":
+        if self.action in {"storage_plan", "storage_sync"}:
             self.permission_classes = (IsAuthenticated,)
         elif self.action == "test":
             # Test action does not require object level permissions
@@ -4283,6 +4284,15 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
         )
         response["Cache-Control"] = "no-store"
         return response
+
+    @action(methods=["post"], detail=False, url_path="storage-sync")
+    def storage_sync(self, request):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        if not isinstance(request.data, dict) or request.data.get("confirm") is not True:
+            raise ValidationError({"confirm": "Explicit confirmation is required."})
+        result = synchronize_storage.delay()
+        return Response({"task_id": result.id}, status=status.HTTP_202_ACCEPTED)
 
     def destroy(self, request, *args, **kwargs):
         """
