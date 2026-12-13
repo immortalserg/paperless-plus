@@ -158,7 +158,8 @@ def storage_directory_prefix(document: Document) -> Path:
     """Return the parent folder prefix without changing existing root templates."""
     storage_path = document.storage_path
     if storage_path is None:
-        return Path("unfiled")
+        enabled = os.getenv("PAPERLESS_PLUS_UNFILED", "false").lower()
+        return Path("unfiled") if enabled in {"1", "true", "yes"} else Path()
 
     components = []
     seen = {storage_path.pk}
