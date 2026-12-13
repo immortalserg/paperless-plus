@@ -37,6 +37,37 @@ from paperless_testing.factories import UserFactory
 
 
 class TestFileHandling(DirectoriesMixin, FileSystemAssertsMixin, TestCase):
+    @mock.patch.dict("os.environ", {"PAPERLESS_PLUS_HIERARCHICAL_STORAGE": "true"})
+    def test_hierarchical_storage_includes_leaf(self) -> None:
+        parent = StoragePath.objects.create(name="Medical", path="{{title}}")
+        child = StoragePath.objects.create(
+            name="CNS",
+            path="{{title}}",
+            parent=parent,
+        )
+        document = Document.objects.create(
+            title="Invoice",
+            mime_type="application/pdf",
+            storage_path=child,
+        )
+        self.assertEqual(
+            generate_filename(document),
+            Path("Medical/CNS/Invoice.pdf"),
+        )
+        self.assertEqual(
+            generate_filename(document, archive_filename=True),
+            Path("Medical/CNS/Invoice.pdf"),
+        )
+
+    @mock.patch.dict("os.environ", {"PAPERLESS_PLUS_UNFILED": "true"})
+    @override_settings(FILENAME_FORMAT="{{title}}")
+    def test_unfiled_storage_prefix(self) -> None:
+        document = Document.objects.create(
+            title="Invoice",
+            mime_type="application/pdf",
+        )
+        self.assertEqual(generate_filename(document), Path("unfiled/Invoice.pdf"))
+
     @override_settings(FILENAME_FORMAT="{title}")
     def test_generate_unique_filename_renders_template_once(self) -> None:
         document = Document.objects.create(
