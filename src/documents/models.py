@@ -2510,3 +2510,35 @@ class OcrTemplateZone(models.Model):
 
     def __str__(self) -> str:  # pragma: no cover
         return f"{self.template.name} -> {self.name}"
+
+
+class StorageSyncRun(models.Model):
+    task_id = models.CharField(max_length=36, unique=True)
+    state = models.CharField(max_length=16, default="PENDING")
+    created = models.DateTimeField(auto_now_add=True)
+    finished = models.DateTimeField(null=True, blank=True)
+    total = models.PositiveIntegerField(default=0)
+    processed = models.PositiveIntegerField(default=0)
+    skipped = models.PositiveIntegerField(default=0)
+    errors = models.PositiveIntegerField(default=0)
+
+
+class StorageSyncEntry(models.Model):
+    run = models.ForeignKey(
+        StorageSyncRun,
+        on_delete=models.CASCADE,
+        related_name="entries",
+    )
+    document_id = models.PositiveBigIntegerField()
+    before = models.JSONField(default=dict)
+    after = models.JSONField(default=dict)
+    state = models.CharField(max_length=16)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["run", "document_id"],
+                name="unique_storage_sync_document",
+            ),
+        ]
