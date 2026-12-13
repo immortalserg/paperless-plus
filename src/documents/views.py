@@ -4289,7 +4289,10 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
     def storage_sync(self, request):
         if not request.user.is_superuser:
             raise PermissionDenied
-        if not isinstance(request.data, dict) or request.data.get("confirm") is not True:
+        if (
+            not isinstance(request.data, dict)
+            or request.data.get("confirm") is not True
+        ):
             raise ValidationError({"confirm": "Explicit confirmation is required."})
         result = synchronize_storage.delay()
         return Response({"task_id": result.id}, status=status.HTTP_202_ACCEPTED)
