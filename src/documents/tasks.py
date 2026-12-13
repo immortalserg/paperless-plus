@@ -45,6 +45,7 @@ from documents.data_models import StoredBarcode
 from documents.double_sided import CollatePlugin
 from documents.file_handling import create_source_path_directory
 from documents.file_handling import delete_empty_directories
+from documents.file_handling import generate_filename
 from documents.file_handling import generate_unique_filename
 from documents.file_moves import move_files_for_document
 from documents.matching import prefilter_documents_by_workflowtrigger
@@ -116,8 +117,11 @@ def _synchronize_storage(task) -> dict[str, int]:
         try:
             if move_files_for_document(pk) is None:
                 skipped += 1
-            else:
+            elif _storage_files_verified(pk):
                 processed += 1
+            else:
+                errors += 1
+                logger.warning("Storage verification failed for document %s", pk)
         except Exception:
             logger.exception("Storage synchronization failed for document %s", pk)
             errors += 1
@@ -129,6 +133,28 @@ def _synchronize_storage(task) -> dict[str, int]:
             },
         )
     return {"processed": processed, "skipped": skipped, "errors": errors}
+
+
+def _storage_files_verified(pk: int) -> bool:
+    """Check persisted paths and file presence for the root and its versions."""
+    with media_lock(timeout=300):
+        documents = Document.objects.filter(
+            models.Q(pk=pk) | models.Q(root_document_id=pk),
+        )
+        if not documents.filter(pk=pk).exists():
+            return False
+        for document in documents:
+            if not document.source_path.is_file():
+                return False
+            if Path(document.filename).parent != generate_filename(document).parent:
+                return False
+            if document.has_archive_version:
+                if not document.archive_path.is_file():
+                    return False
+                expected = generate_filename(document, archive_filename=True)
+                if Path(document.archive_filename).parent != expected.parent:
+                    return False
+    return True
 
 
 @shared_task
