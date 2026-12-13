@@ -3,6 +3,18 @@ import { Observable } from 'rxjs'
 import { StoragePath } from 'src/app/data/storage-path'
 import { AbstractNameFilterService } from './abstract-name-filter-service'
 
+export interface StorageSyncStatus {
+  state: string
+  details?: {
+    current?: number
+    total?: number
+    processed?: number
+    skipped?: number
+    errors?: number
+    already_running?: number
+  }
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -16,6 +28,13 @@ export class StoragePathService extends AbstractNameFilterService<StoragePath> {
     return this.http.post<{ task_id: string }>(
       `${this.getResourceUrl()}storage-sync/`,
       { confirm: true }
+    )
+  }
+
+  public storageSyncStatus(taskId: string): Observable<StorageSyncStatus> {
+    return this.http.get<StorageSyncStatus>(
+      `${this.getResourceUrl()}storage-sync-status/`,
+      { params: { task_id: taskId } }
     )
   }
 
