@@ -2583,6 +2583,7 @@ class StoragePathSerializer(MatchingModelSerializer, OwnedObjectSerializer):
             "slug",
             "name",
             "path",
+            "parent",
             "match",
             "matching_algorithm",
             "is_insensitive",
@@ -2592,6 +2593,38 @@ class StoragePathSerializer(MatchingModelSerializer, OwnedObjectSerializer):
             "user_can_change",
             "set_permissions",
         )
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if "parent" not in attrs:
+            return attrs
+
+        parent = attrs["parent"]
+        if parent is None:
+            return attrs
+
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        visible = restrict_queryset_to_visible(
+            StoragePath.objects.filter(pk=parent.pk),
+            user,
+            "view_storagepath",
+        )
+        if not visible.exists():
+            raise serializers.ValidationError(
+                {"parent": _("Invalid parent storage path.")},
+            )
+
+        seen = {self.instance.pk} if self.instance else set()
+        while parent is not None:
+            if parent.pk in seen:
+                raise serializers.ValidationError(
+                    {"parent": _("Storage path hierarchy contains a cycle.")},
+                )
+            seen.add(parent.pk)
+            parent = parent.parent
+
+        return attrs
 
     def validate_path(self, path: str):
         converted_path = convert_format_str_to_template_format(path)
