@@ -4295,7 +4295,7 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
         ):
             raise ValidationError({"confirm": "Explicit confirmation is required."})
         result = synchronize_storage.delay()
-        cache.set(f"paperless-plus:storage-sync:{result.id}", True, 604800)
+        cache.set(f"paperless-plus:storage-sync:{result.id}", 1, 604800)
         return Response({"task_id": result.id}, status=status.HTTP_202_ACCEPTED)
 
     @action(methods=["get"], detail=False, url_path="storage-sync-status")
