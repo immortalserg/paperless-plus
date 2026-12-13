@@ -210,6 +210,14 @@ class StoragePath(MatchingModel):
         verbose_name=_("Parent"),
     )
 
+    path = models.TextField(
+        _("path"),
+    )
+
+    class Meta(MatchingModel.Meta):
+        verbose_name = _("storage path")
+        verbose_name_plural = _("storage paths")
+
     def clean(self) -> None:
         super().clean()
         seen = {self.pk} if self.pk is not None else set()
@@ -221,14 +229,6 @@ class StoragePath(MatchingModel):
                 )
             seen.add(parent.pk)
             parent = parent.parent
-
-    path = models.TextField(
-        _("path"),
-    )
-
-    class Meta(MatchingModel.Meta):
-        verbose_name = _("storage path")
-        verbose_name_plural = _("storage paths")
 
 
 class Document(SoftDeleteModel, ModelWithOwner):  # type: ignore[django-manager-missing]
