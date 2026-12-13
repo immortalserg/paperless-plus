@@ -47,6 +47,44 @@ export class StoragePathListComponent extends ManagementListComponent<StoragePat
       .subscribe((result) => this.folderTree.set(result.results))
   }
 
+  readonly draggedFolder = signal<StoragePath | null>(null)
+
+  startFolderDrag(event: DragEvent, folder: StoragePath) {
+    if (!this.userCanEdit(folder)) {
+      event.preventDefault()
+      return
+    }
+    this.draggedFolder.set(folder)
+    event.dataTransfer?.setData('text/plain', String(folder.id))
+  }
+
+  canMoveFolder(parent: number | null): boolean {
+    const folder = this.draggedFolder()
+    if (!folder || !this.userCanEdit(folder)) return false
+    if ((folder.parent ?? null) === parent) return false
+    const seen = new Set([folder.id])
+    while (parent != null) {
+      if (seen.has(parent)) return false
+      seen.add(parent)
+      const ancestor = this.folderTree().find((item) => item.id === parent)
+      if (!ancestor) return false
+      parent = ancestor.parent ?? null
+    }
+    return true
+  }
+
+  allowFolderDrop(event: DragEvent, parent: number | null) {
+    if (this.canMoveFolder(parent)) event.preventDefault()
+  }
+
+  dropFolder(event: DragEvent, parent: number | null) {
+    event.preventDefault()
+    if (!this.canMoveFolder(parent)) return
+    const folder = this.draggedFolder()
+    this.draggedFolder.set(null)
+    this.openEditDialog({ ...folder, parent })
+  }
+
   toggleFolder(id: number) {
     this.collapsedFolders.update((current) => {
       const next = new Set(current)
