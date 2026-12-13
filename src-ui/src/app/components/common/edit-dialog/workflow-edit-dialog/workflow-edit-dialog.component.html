@@ -500,6 +500,16 @@
           }
         </div>
         <button type="button" class="btn btn-outline-primary btn-sm" (click)="addMetadataRule(formGroup)" i18n>Add rule</button>
+        <details class="mt-3">
+          <summary i18n>Import or export rules (JSON)</summary>
+          <p class="small text-muted mt-2" i18n>Import appends rules. Select the destination custom fields again after importing because field IDs may differ between servers.</p>
+          <textarea class="form-control mb-2" rows="6" [(ngModel)]="metadataTransferText" [ngModelOptions]="{standalone: true}" aria-label="Metadata rules JSON" i18n-aria-label></textarea>
+          <button type="button" class="btn btn-outline-secondary btn-sm me-2" (click)="exportMetadataRules(formGroup)" i18n>Export JSON</button>
+          <button type="button" class="btn btn-outline-primary btn-sm" (click)="importMetadataRules(formGroup)" i18n>Import JSON</button>
+          @if (metadataTransferError) {
+            <p class="text-danger mt-2">{{ metadataTransferError }}</p>
+          }
+        </details>
         <div class="mt-3">
           <label class="form-label" i18n>Preview using sample OCR text</label>
           <textarea class="form-control mb-2" rows="5" maxlength="150000" [(ngModel)]="metadataPreviewText" [ngModelOptions]="{standalone: true}"></textarea>
