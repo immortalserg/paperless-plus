@@ -8,6 +8,7 @@ from documents.file_handling import UnsafeFilePathError
 from documents.file_handling import generate_filename
 from documents.file_handling import validate_path_in_root
 from documents.models import Document
+from documents.utils import compute_checksum
 
 
 class Command(BaseCommand):
@@ -39,7 +40,21 @@ class Command(BaseCommand):
                     record["target"] = str(target.relative_to(root))
                     key = (root, target.resolve())
                     if not source.is_file():
-                        status = "missing_source"
+                        checksum = (
+                            document.archive_checksum if archive else document.checksum
+                        )
+                        if (
+                            checksum
+                            and target.is_file()
+                            and compute_checksum(target) == checksum
+                        ):
+                            status = "recoverable"
+                        else:
+                            status = "missing_source"
+                    elif len(str(target.relative_to(root))) > (
+                        Document.MAX_STORED_FILENAME_LENGTH
+                    ):
+                        status = "invalid_path"
                     elif key in destinations:
                         status = "conflict"
                     elif source == target:
