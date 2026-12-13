@@ -6,7 +6,7 @@ import {
   NgbDropdownModule,
   NgbPaginationModule,
 } from '@ng-bootstrap/ng-bootstrap'
-import { takeUntil } from 'rxjs'
+import { exhaustMap, takeUntil, takeWhile, timer } from 'rxjs'
 import { BootstrapIconComponent } from 'src/app/components/common/bootstrap-icon/bootstrap-icon.component'
 import { StoragePathEditDialogComponent } from 'src/app/components/common/edit-dialog/storage-path-edit-dialog/storage-path-edit-dialog.component'
 import { FILTER_HAS_STORAGE_PATH_ANY } from 'src/app/data/filter-rule-type'
@@ -17,7 +17,10 @@ import {
   PermissionsService,
   PermissionType,
 } from 'src/app/services/permissions.service'
-import { StoragePathService } from 'src/app/services/rest/storage-path.service'
+import {
+  StoragePathService,
+  StorageSyncStatus,
+} from 'src/app/services/rest/storage-path.service'
 import { ManagementListComponent } from '../management-list.component'
 
 interface StoragePlanEntry {
@@ -56,6 +59,23 @@ export class StoragePathListComponent extends ManagementListComponent<StoragePat
   readonly syncSubmitting = signal(false)
   readonly syncTaskId = signal('')
   readonly syncError = signal(false)
+  readonly syncStatus = signal<StorageSyncStatus | null>(null)
+
+  pollStorageSync(taskId: string) {
+    timer(0, 2000)
+      .pipe(
+        exhaustMap(() => this.storageService.storageSyncStatus(taskId)),
+        takeWhile(
+          (result) => !['SUCCESS', 'FAILURE', 'REVOKED'].includes(result.state),
+          true
+        ),
+        takeUntil(this.unsubscribeNotifier)
+      )
+      .subscribe({
+        next: (result) => this.syncStatus.set(result),
+        error: () => this.syncError.set(true),
+      })
+  }
 
   synchronizeStorage() {
     if (!this.syncConfirmed() || this.syncSubmitting()) return
@@ -68,6 +88,7 @@ export class StoragePathListComponent extends ManagementListComponent<StoragePat
       .subscribe({
         next: (result) => {
           this.syncTaskId.set(result.task_id)
+          this.pollStorageSync(result.task_id)
           this.syncSubmitting.set(false)
         },
         error: () => {
