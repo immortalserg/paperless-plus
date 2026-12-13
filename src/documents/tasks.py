@@ -59,6 +59,8 @@ from documents.models import PaperlessTask
 from documents.models import ShareLink
 from documents.models import ShareLinkBundle
 from documents.models import StoragePath
+from documents.models import StorageSyncEntry
+from documents.models import StorageSyncRun
 from documents.models import Tag
 from documents.models import Workflow
 from documents.models import WorkflowRun
@@ -110,21 +112,41 @@ def _synchronize_storage(task) -> dict[str, int]:
         .order_by("pk")
         .values_list("pk", flat=True),
     )
+    run, _ = StorageSyncRun.objects.get_or_create(task_id=task.request.id)
+    run.state = "STARTED"
+    run.total = len(ids)
+    run.save(update_fields=["state", "total"])
     processed = 0
     skipped = 0
     errors = 0
     for pk in ids:
+        entry, _ = StorageSyncEntry.objects.update_or_create(
+            run=run,
+            document_id=pk,
+            defaults={"before": _storage_snapshot(pk), "state": "STARTED"},
+        )
+        entry_state = "ERROR"
         try:
             if move_files_for_document(pk) is None:
                 skipped += 1
+                entry_state = "SKIPPED"
             elif _storage_files_verified(pk):
                 processed += 1
+                entry_state = "VERIFIED"
             else:
                 errors += 1
                 logger.warning("Storage verification failed for document %s", pk)
         except Exception:
             logger.exception("Storage synchronization failed for document %s", pk)
             errors += 1
+        entry.after = _storage_snapshot(pk)
+        entry.state = entry_state
+        entry.save(update_fields=["after", "state"])
+        StorageSyncRun.objects.filter(pk=run.pk).update(
+            processed=processed,
+            skipped=skipped,
+            errors=errors,
+        )
         task.update_state(
             state="PROGRESS",
             meta={
@@ -132,7 +154,23 @@ def _synchronize_storage(task) -> dict[str, int]:
                 "total": len(ids),
             },
         )
+    StorageSyncRun.objects.filter(pk=run.pk).update(
+        state="SUCCESS",
+        finished=timezone.now(),
+    )
     return {"processed": processed, "skipped": skipped, "errors": errors}
+
+
+def _storage_snapshot(pk: int) -> dict:
+    return {
+        str(document.pk): {
+            "filename": document.filename,
+            "archive_filename": document.archive_filename,
+        }
+        for document in Document.objects.filter(
+            models.Q(pk=pk) | models.Q(root_document_id=pk),
+        )
+    }
 
 
 def _storage_files_verified(pk: int) -> bool:
