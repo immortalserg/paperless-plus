@@ -52,6 +52,31 @@ export class StoragePathListComponent extends ManagementListComponent<StoragePat
   readonly storagePlanLoading = signal(false)
   readonly storagePlanError = signal(false)
 
+  readonly syncConfirmed = signal(false)
+  readonly syncSubmitting = signal(false)
+  readonly syncTaskId = signal('')
+  readonly syncError = signal(false)
+
+  synchronizeStorage() {
+    if (!this.syncConfirmed() || this.syncSubmitting()) return
+    this.syncConfirmed.set(false)
+    this.syncSubmitting.set(true)
+    this.syncError.set(false)
+    this.storageService
+      .synchronizeStorage()
+      .pipe(takeUntil(this.unsubscribeNotifier))
+      .subscribe({
+        next: (result) => {
+          this.syncTaskId.set(result.task_id)
+          this.syncSubmitting.set(false)
+        },
+        error: () => {
+          this.syncError.set(true)
+          this.syncSubmitting.set(false)
+        },
+      })
+  }
+
   canAnalyzeStorage(): boolean {
     return this.storagePermissions.isSuperUser()
   }
