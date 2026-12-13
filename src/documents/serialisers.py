@@ -2644,14 +2644,35 @@ class StoragePathSerializer(MatchingModelSerializer, OwnedObjectSerializer):
         When a storage path is updated, see if documents
         using it require a rename/move
         """
-        doc_ids = [doc.id for doc in instance.documents.all()]
-        if doc_ids:
-            bulk_edit.bulk_update_documents.apply_async(
-                kwargs={"document_ids": doc_ids},
-                headers={"trigger_source": PaperlessTask.TriggerSource.SYSTEM},
-            )
+        with transaction.atomic():
+            updated = super().update(instance, validated_data)
+            path_ids = {updated.pk}
+            frontier = {updated.pk}
+            while frontier:
+                children = set(
+                    StoragePath.objects.filter(parent_id__in=frontier).values_list(
+                        "pk",
+                        flat=True,
+                    ),
+                )
+                frontier = children - path_ids
+                path_ids.update(frontier)
 
-        return super().update(instance, validated_data)
+            doc_ids = list(
+                Document.objects.filter(storage_path_id__in=path_ids).values_list(
+                    "pk",
+                    flat=True,
+                ),
+            )
+            if doc_ids:
+                transaction.on_commit(
+                    lambda: bulk_edit.bulk_update_documents.apply_async(
+                        kwargs={"document_ids": doc_ids},
+                        headers={"trigger_source": PaperlessTask.TriggerSource.SYSTEM},
+                    ),
+                )
+
+        return updated
 
 
 class UiSettingsViewSerializer(serializers.ModelSerializer[UiSettings]):
