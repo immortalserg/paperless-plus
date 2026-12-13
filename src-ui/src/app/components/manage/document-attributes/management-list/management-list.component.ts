@@ -156,6 +156,10 @@ export abstract class ManagementListComponent<T extends MatchingModel>
     this.reloadData()
   }
 
+  getRowDepth(_object: T): number {
+    return 0
+  }
+
   protected filterData(data: T[]): T[] {
     return data
   }
