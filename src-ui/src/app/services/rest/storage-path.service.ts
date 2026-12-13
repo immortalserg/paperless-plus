@@ -36,6 +36,8 @@ export interface StorageSyncEntry {
 
 export interface StorageSyncPage<T> {
   count: number
+  next: string | null
+  previous: string | null
   results: T[]
 }
 
