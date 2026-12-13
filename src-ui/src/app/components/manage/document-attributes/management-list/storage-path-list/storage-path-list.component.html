@@ -8,9 +8,12 @@
   </button>
 </div>
 @if (treeMode()) {
+  @if (draggedFolder()) {
+    <div class="border rounded p-2 mb-2" [class.border-primary]="canMoveFolder(null)" (dragover)="allowFolderDrop($event, null)" (drop)="dropFolder($event, null)" i18n>Drop here to move to root</div>
+  }
   <div class="list-group mb-3">
     @for (folder of visibleFolders(); track folder.id) {
-      <div class="list-group-item d-flex align-items-center gap-2" [style.padding-left.rem]="1 + getRowDepth(folder) * 1.5">
+      <div class="list-group-item d-flex align-items-center gap-2" [style.padding-left.rem]="1 + getRowDepth(folder) * 1.5" [attr.draggable]="userCanEdit(folder)" (dragstart)="startFolderDrag($event, folder)" (dragend)="draggedFolder.set(null)" (dragover)="allowFolderDrop($event, folder.id)" (drop)="dropFolder($event, folder.id)">
         <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="!hasChildren(folder)" [attr.aria-expanded]="!collapsedFolders().has(folder.id)" aria-label="Toggle folder" i18n-aria-label (click)="toggleFolder(folder.id)">
           <pngx-bs-icon [name]="collapsedFolders().has(folder.id) ? 'chevron-right' : 'chevron-down'"></pngx-bs-icon>
         </button>
