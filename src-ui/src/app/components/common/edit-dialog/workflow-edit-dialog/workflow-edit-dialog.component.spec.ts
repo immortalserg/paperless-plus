@@ -303,6 +303,38 @@ describe('WorkflowEditDialogComponent', () => {
     )
   })
 
+  it('should import and export metadata rules without reusing field IDs', () => {
+    component.object = {
+      ...workflow,
+      triggers: [{ type: WorkflowTriggerType.DocumentAdded }],
+      actions: [{ type: WorkflowActionType.ExtractMetadata }],
+    }
+    component.ngOnInit()
+    const group = component.actionFields.at(0) as FormGroup
+    component.metadataTransferText = JSON.stringify({
+      rules: [
+        {
+          name: 'amount',
+          label: 'Amount',
+          pattern: 'Amount: (.*)',
+          target: 'custom_field',
+          field_id: 123,
+        },
+      ],
+    })
+    component.importMetadataRules(group)
+    const rules = component.metadataRules(group)
+    expect(rules.length).toBe(1)
+    expect(rules.at(0).value.field_id).toBeNull()
+    expect(rules.at(0).value.name).not.toBe('amount')
+    component.exportMetadataRules(group)
+    expect(JSON.parse(component.metadataTransferText)).toEqual(rules.value)
+    component.metadataTransferText = 'invalid JSON'
+    component.importMetadataRules(group)
+    expect(component.metadataTransferError).toBeTruthy()
+    expect(rules.length).toBe(1)
+  })
+
   it('should edit and preserve metadata extraction rules', () => {
     component.object = {
       ...workflow,
