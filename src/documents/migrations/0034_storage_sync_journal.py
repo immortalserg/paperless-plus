@@ -12,7 +12,15 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="StorageSyncRun",
             fields=[
-                ("id", models.AutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                (
+                    "id",
+                    models.AutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
                 ("task_id", models.CharField(max_length=36, unique=True)),
                 ("state", models.CharField(default="PENDING", max_length=16)),
                 ("created", models.DateTimeField(auto_now_add=True)),
@@ -26,17 +34,35 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name="StorageSyncEntry",
             fields=[
-                ("id", models.AutoField(auto_created=True, primary_key=True, serialize=False, verbose_name="ID")),
+                (
+                    "id",
+                    models.AutoField(
+                        auto_created=True,
+                        primary_key=True,
+                        serialize=False,
+                        verbose_name="ID",
+                    ),
+                ),
                 ("document_id", models.PositiveBigIntegerField()),
                 ("before", models.JSONField(default=dict)),
                 ("after", models.JSONField(default=dict)),
                 ("state", models.CharField(max_length=16)),
                 ("created", models.DateTimeField(auto_now_add=True)),
-                ("run", models.ForeignKey(on_delete=deletion.CASCADE, related_name="entries", to="documents.storagesyncrun")),
+                (
+                    "run",
+                    models.ForeignKey(
+                        on_delete=deletion.CASCADE,
+                        related_name="entries",
+                        to="documents.storagesyncrun",
+                    ),
+                ),
             ],
             options={
                 "constraints": [
-                    models.UniqueConstraint(fields=("run", "document_id"), name="unique_storage_sync_document"),
+                    models.UniqueConstraint(
+                        fields=("run", "document_id"),
+                        name="unique_storage_sync_document",
+                    ),
                 ],
             },
         ),
