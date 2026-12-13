@@ -1403,6 +1403,53 @@ export class WorkflowEditDialogComponent
       })
   }
 
+  metadataTransferText = ''
+  metadataTransferError = ''
+
+  exportMetadataRules(group: FormGroup) {
+    this.metadataTransferError = ''
+    this.metadataTransferText = JSON.stringify(
+      this.metadataRules(group).value,
+      null,
+      2
+    )
+  }
+
+  importMetadataRules(group: FormGroup) {
+    this.metadataTransferError = ''
+    try {
+      const parsed = JSON.parse(this.metadataTransferText)
+      const rules = Array.isArray(parsed) ? parsed : parsed?.rules
+      const fields = this.metadataRules(group)
+      if (
+        !Array.isArray(rules) ||
+        rules.length === 0 ||
+        fields.length + rules.length > 100 ||
+        rules.some(
+          (rule) =>
+            !rule ||
+            typeof rule !== 'object' ||
+            typeof rule.pattern !== 'string' ||
+            !['custom_field', 'title', 'correspondent'].includes(rule.target)
+        )
+      ) {
+        throw new Error($localize`Invalid metadata rules or rule limit exceeded.`)
+      }
+      const imported = rules.map((rule) =>
+        this.metadataRuleGroup({
+          ...rule,
+          name: undefined,
+          label: rule.label || rule.name || $localize`Imported rule`,
+          field_id: rule.target === 'custom_field' ? null : rule.field_id,
+        })
+      )
+      imported.forEach((rule) => fields.push(rule))
+      this.metadataPreviewResult = null
+    } catch (error) {
+      this.metadataTransferError = error.message
+    }
+  }
+
   metadataRules(group: FormGroup): FormArray {
     return group.get('metadata_rules') as FormArray
   }
