@@ -16,6 +16,10 @@
         </button>
         <pngx-bs-icon name="folder"></pngx-bs-icon>
         <button type="button" class="btn btn-link text-start" [disabled]="!userCanEdit(folder)" (click)="openEditDialog(folder)">{{folder.name}}</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" *pngxIfPermissions="{ action: PermissionAction.Add, type: permissionType }" (click)="openCreateDialog({ parent: folder.id })" i18n-title title="Create subfolder">
+          <pngx-bs-icon name="folder-plus"></pngx-bs-icon>
+          <span class="visually-hidden" i18n>Create subfolder</span>
+        </button>
         <a class="ms-auto" *pngxIfPermissions="{ action: PermissionAction.View, type: PermissionType.Document }" [routerLink]="getDocumentFilterUrl(folder)">{{getDocumentCount(folder)}}</a>
       </div>
     }
