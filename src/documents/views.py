@@ -26,6 +26,7 @@ from typing import cast
 from unicodedata import normalize
 from urllib.parse import quote
 from urllib.parse import urlparse
+from uuid import uuid4
 
 import httpx
 import magic
@@ -171,6 +172,7 @@ from documents.models import SavedView
 from documents.models import ShareLink
 from documents.models import ShareLinkBundle
 from documents.models import StoragePath
+from documents.models import StorageSyncRun
 from documents.models import Tag
 from documents.models import UiSettings
 from documents.models import Workflow
@@ -4265,7 +4267,12 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
     ordering_fields = ("name", "path", "matching_algorithm", "match", "document_count")
 
     def get_permissions(self):
-        if self.action in {"storage_plan", "storage_sync", "storage_sync_status"}:
+        if self.action in {
+            "storage_plan",
+            "storage_sync",
+            "storage_sync_status",
+            "storage_sync_history",
+        }:
             self.permission_classes = (IsAuthenticated,)
         elif self.action == "test":
             # Test action does not require object level permissions
@@ -4294,27 +4301,61 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
             or request.data.get("confirm") is not True
         ):
             raise ValidationError({"confirm": "Explicit confirmation is required."})
-        result = synchronize_storage.delay()
-        cache.set(f"paperless-plus:storage-sync:{result.id}", 1, 604800)
-        return Response({"task_id": result.id}, status=status.HTTP_202_ACCEPTED)
+        task_id = str(uuid4())
+        run = StorageSyncRun.objects.create(task_id=task_id)
+        try:
+            synchronize_storage.apply_async(task_id=task_id)
+        except Exception:
+            run.state = "FAILURE"
+            run.finished = timezone.now()
+            run.save(update_fields=["state", "finished"])
+            raise
+        return Response({"task_id": task_id}, status=status.HTTP_202_ACCEPTED)
 
     @action(methods=["get"], detail=False, url_path="storage-sync-status")
     def storage_sync_status(self, request):
         if not request.user.is_superuser:
             raise PermissionDenied
         task_id = request.query_params.get("task_id", "")
-        if len(task_id) != 36 or not cache.get(
-            f"paperless-plus:storage-sync:{task_id}",
-        ):
+        run = StorageSyncRun.objects.filter(task_id=task_id).first()
+        if run is None:
             raise NotFound
-        result = synchronize_storage.AsyncResult(task_id)
-        payload = {"state": result.state}
-        if result.state in {"PROGRESS", "SUCCESS"} and isinstance(
-            result.info,
-            dict,
-        ):
-            payload["details"] = result.info
-        return Response(payload)
+        state = run.state
+        if state in {"PENDING", "STARTED"}:
+            result = synchronize_storage.AsyncResult(task_id)
+            if result.state in {"FAILURE", "REVOKED", "SUCCESS"}:
+                state = result.state
+            elif state == "STARTED":
+                state = "PROGRESS"
+        return Response(
+            {
+                "state": state,
+                "details": {
+                    "current": run.processed + run.skipped + run.errors,
+                    "total": run.total,
+                    "processed": run.processed,
+                    "skipped": run.skipped,
+                    "errors": run.errors,
+                },
+            },
+        )
+
+    @action(methods=["get"], detail=False, url_path="storage-sync-history")
+    def storage_sync_history(self, request):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        runs = StorageSyncRun.objects.order_by("-created").values(
+            "task_id",
+            "state",
+            "created",
+            "finished",
+            "total",
+            "processed",
+            "skipped",
+            "errors",
+        )
+        page = self.paginate_queryset(runs)
+        return self.get_paginated_response(page)
 
     def destroy(self, request, *args, **kwargs):
         """
