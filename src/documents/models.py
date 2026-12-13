@@ -201,6 +201,27 @@ class DocumentType(MatchingModel):
 
 
 class StoragePath(MatchingModel):
+    parent = models.ForeignKey(
+        "self",
+        blank=True,
+        null=True,
+        on_delete=models.PROTECT,
+        related_name="children",
+        verbose_name=_("Parent"),
+    )
+
+    def clean(self) -> None:
+        super().clean()
+        seen = {self.pk} if self.pk is not None else set()
+        parent = self.parent
+        while parent is not None:
+            if parent.pk in seen:
+                raise ValidationError(
+                    {"parent": _("Storage path hierarchy contains a cycle.")},
+                )
+            seen.add(parent.pk)
+            parent = parent.parent
+
     path = models.TextField(
         _("path"),
     )
