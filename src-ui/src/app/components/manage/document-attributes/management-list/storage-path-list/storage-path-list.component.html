@@ -1,5 +1,75 @@
 @if (canAnalyzeStorage()) {
   <div class="mb-3">
+    <button type="button" class="btn btn-outline-secondary" [disabled]="historyLoading()" (click)="loadHistory()" i18n>Synchronization history</button>
+    @if (historyLoading()) {
+      <span class="ms-2" role="status" i18n>Loading history...</span>
+    }
+    @if (historyError()) {
+      <div class="alert alert-danger mt-2" i18n>Could not load history.</div>
+    }
+    @if (history(); as journal) {
+      <div class="table-responsive mt-2">
+        <table class="table table-sm">
+          <thead>
+            <tr>
+              <th i18n>Created</th>
+              <th i18n>Status</th>
+              <th i18n>Processed</th>
+              <th i18n>Skipped</th>
+              <th i18n>Errors</th>
+              <th i18n>Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (run of journal.results; track run.task_id) {
+              <tr>
+                <td>{{ run.created | date:'medium' }}</td>
+                <td>{{ run.state }}</td>
+                <td>{{ run.processed }} / {{ run.total }}</td>
+                <td>{{ run.skipped }}</td>
+                <td>{{ run.errors }}</td>
+                <td><button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="entriesLoading()" (click)="loadEntries(run)" i18n>View</button></td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" i18n>No synchronization history</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="historyLoading() || historyPage() <= 1" (click)="loadHistory(historyPage() - 1)" i18n>Previous</button>
+      <span class="mx-2">{{ historyPage() }}</span>
+      <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="historyLoading() || !journal.next" (click)="loadHistory(historyPage() + 1)" i18n>Next</button>
+    }
+    @if (selectedRun(); as run) {
+      <div class="mt-3">
+        <h5 i18n>Document results</h5>
+        @if (entriesLoading()) {
+          <span role="status" i18n>Loading documents...</span>
+        }
+        @if (entriesError()) {
+          <div class="alert alert-danger" i18n>Could not load document results.</div>
+        }
+        @if (entries(); as page) {
+          @for (entry of page.results; track entry.document_id) {
+            <details class="mb-2">
+              <summary>{{ entry.document_id }} — {{ entry.state }}</summary>
+              <div i18n>Before</div>
+              <pre>{{ entry.before | json }}</pre>
+              <div i18n>After</div>
+              <pre>{{ entry.after | json }}</pre>
+            </details>
+          } @empty {
+            <p i18n>No document results</p>
+          }
+          <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="entriesLoading() || entriesPage() <= 1" (click)="loadEntries(run, entriesPage() - 1)" i18n>Previous</button>
+          <span class="mx-2">{{ entriesPage() }}</span>
+          <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="entriesLoading() || !page.next" (click)="loadEntries(run, entriesPage() + 1)" i18n>Next</button>
+        }
+        <button type="button" class="btn btn-sm btn-outline-secondary ms-2" [disabled]="entriesLoading()" (click)="selectedRun.set(null); entries.set(null)" i18n>Close</button>
+      </div>
+    }
+  </div>
+  <div class="mb-3">
     <label class="form-check">
       <input type="checkbox" class="form-check-input" [ngModel]="syncConfirmed()" (ngModelChange)="syncConfirmed.set($event)" />
       <span class="form-check-label" i18n>I confirm that document files may be moved.</span>
