@@ -221,10 +221,11 @@ export abstract class ManagementListComponent<T extends MatchingModel>
       })
   }
 
-  openCreateDialog() {
+  openCreateDialog(initialValues?: Partial<T>) {
     const activeModal = this.modalService.open(this.editDialogComponent, {
       backdrop: 'static',
     })
+    activeModal.componentInstance.object = initialValues
     activeModal.componentInstance.dialogMode.set(EditDialogMode.CREATE)
     activeModal.componentInstance.succeeded.subscribe(() => {
       this.reloadData()
