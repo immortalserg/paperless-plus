@@ -7,11 +7,28 @@
     <button type="button" class="btn btn-outline-warning" [disabled]="!syncConfirmed() || syncSubmitting() || !!syncTaskId()" (click)="synchronizeStorage()" i18n>Synchronize storage</button>
     @if (syncTaskId()) {
       <div class="alert alert-info mt-2">
-        <span i18n>Synchronization queued.</span> {{ syncTaskId() }}
+        <span i18n>Synchronization status:</span> {{ syncStatus()?.state || 'PENDING' }}
+        @if (syncStatus()?.details; as details) {
+          @if (details.total !== undefined) {
+            <div>{{ details.current }} / {{ details.total }}</div>
+            <progress class="w-100" [value]="details.current || 0" [max]="details.total || 1"></progress>
+          }
+          @if (syncStatus()?.state === 'SUCCESS') {
+            <div><span i18n>Processed:</span> {{ details.processed }}</div>
+            <div><span i18n>Skipped:</span> {{ details.skipped }}</div>
+            <div><span i18n>Errors:</span> {{ details.errors }}</div>
+            @if (details.already_running) {
+              <div i18n>Another synchronization is already running.</div>
+            }
+          }
+        }
+        @if (syncStatus()?.state === 'SUCCESS' || syncStatus()?.state === 'FAILURE' || syncStatus()?.state === 'REVOKED') {
+          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="syncTaskId.set(''); syncStatus.set(null)" i18n>Close</button>
+        }
       </div>
     }
     @if (syncError()) {
-      <div class="alert alert-danger mt-2" i18n>Could not start synchronization.</div>
+      <div class="alert alert-danger mt-2" i18n>Could not start or monitor synchronization.</div>
     }
   </div>
   <div class="mb-3">
