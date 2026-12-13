@@ -63,13 +63,9 @@ export class StoragePathListComponent extends ManagementListComponent<StoragePat
       if (visited.has(folder.id)) return
       visited.add(folder.id)
       ordered.push(folder)
-      data
-        .filter((child) => child.parent === folder.id)
-        .forEach(visit)
+      data.filter((child) => child.parent === folder.id).forEach(visit)
     }
-    data
-      .filter((folder) => !ids.has(folder.parent))
-      .forEach(visit)
+    data.filter((folder) => !ids.has(folder.parent)).forEach(visit)
     data.forEach(visit)
     return ordered
   }
