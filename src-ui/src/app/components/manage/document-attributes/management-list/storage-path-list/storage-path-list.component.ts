@@ -13,7 +13,7 @@ import { FILTER_HAS_STORAGE_PATH_ANY } from 'src/app/data/filter-rule-type'
 import { StoragePath } from 'src/app/data/storage-path'
 import { IfPermissionsDirective } from 'src/app/directives/if-permissions.directive'
 import { SortableDirective } from 'src/app/directives/sortable.directive'
-import { PermissionType } from 'src/app/services/permissions.service'
+import { PermissionsService, PermissionType } from 'src/app/services/permissions.service'
 import { StoragePathService } from 'src/app/services/rest/storage-path.service'
 import { ManagementListComponent } from '../management-list.component'
 
@@ -35,6 +35,35 @@ import { ManagementListComponent } from '../management-list.component'
   ],
 })
 export class StoragePathListComponent extends ManagementListComponent<StoragePath> {
+  private readonly storageService = inject(StoragePathService)
+  private readonly storagePermissions = inject(PermissionsService)
+  readonly storagePlan = signal('')
+  readonly storagePlanLoading = signal(false)
+  readonly storagePlanError = signal(false)
+
+  canAnalyzeStorage(): boolean {
+    return this.storagePermissions.isSuperUser()
+  }
+
+  analyzeStorage() {
+    this.storagePlanLoading.set(true)
+    this.storagePlanError.set(false)
+    this.storagePlan.set('')
+    this.storageService
+      .storagePlan()
+      .pipe(takeUntil(this.unsubscribeNotifier))
+      .subscribe({
+        next: (result) => {
+          this.storagePlan.set(result || $localize`No files to analyze`)
+          this.storagePlanLoading.set(false)
+        },
+        error: () => {
+          this.storagePlanError.set(true)
+          this.storagePlanLoading.set(false)
+        },
+      })
+  }
+
   readonly folderTree = signal<StoragePath[]>([])
   readonly collapsedFolders = signal<Set<number>>(new Set())
   readonly treeMode = signal(false)
