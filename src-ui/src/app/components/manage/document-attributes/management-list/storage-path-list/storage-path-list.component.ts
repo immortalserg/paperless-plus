@@ -1,4 +1,4 @@
-import { NgClass, NgTemplateOutlet } from '@angular/common'
+import { DatePipe, JsonPipe, NgClass, NgTemplateOutlet } from '@angular/common'
 import { Component, inject, signal } from '@angular/core'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { RouterModule } from '@angular/router'
@@ -19,6 +19,9 @@ import {
 } from 'src/app/services/permissions.service'
 import {
   StoragePathService,
+  StorageSyncEntry,
+  StorageSyncPage,
+  StorageSyncRun,
   StorageSyncStatus,
 } from 'src/app/services/rest/storage-path.service'
 import { ManagementListComponent } from '../management-list.component'
@@ -41,6 +44,8 @@ interface StoragePlanEntry {
     FormsModule,
     ReactiveFormsModule,
     RouterModule,
+    DatePipe,
+    JsonPipe,
     NgClass,
     NgTemplateOutlet,
     NgbDropdownModule,
@@ -60,6 +65,58 @@ export class StoragePathListComponent extends ManagementListComponent<StoragePat
   readonly syncTaskId = signal('')
   readonly syncError = signal(false)
   readonly syncStatus = signal<StorageSyncStatus | null>(null)
+
+  readonly history = signal<StorageSyncPage<StorageSyncRun> | null>(null)
+  readonly historyPage = signal(1)
+  readonly historyLoading = signal(false)
+  readonly historyError = signal(false)
+  readonly selectedRun = signal<StorageSyncRun | null>(null)
+  readonly entries = signal<StorageSyncPage<StorageSyncEntry> | null>(null)
+  readonly entriesPage = signal(1)
+  readonly entriesLoading = signal(false)
+  readonly entriesError = signal(false)
+
+  loadHistory(page = 1) {
+    if (this.historyLoading()) return
+    this.historyLoading.set(true)
+    this.historyError.set(false)
+    this.storageService
+      .storageSyncHistory(page)
+      .pipe(takeUntil(this.unsubscribeNotifier))
+      .subscribe({
+        next: (result) => {
+          this.history.set(result)
+          this.historyPage.set(page)
+          this.historyLoading.set(false)
+        },
+        error: () => {
+          this.historyError.set(true)
+          this.historyLoading.set(false)
+        },
+      })
+  }
+
+  loadEntries(run: StorageSyncRun, page = 1) {
+    if (this.entriesLoading()) return
+    this.selectedRun.set(run)
+    this.entries.set(null)
+    this.entriesLoading.set(true)
+    this.entriesError.set(false)
+    this.storageService
+      .storageSyncEntries(run.task_id, page)
+      .pipe(takeUntil(this.unsubscribeNotifier))
+      .subscribe({
+        next: (result) => {
+          this.entries.set(result)
+          this.entriesPage.set(page)
+          this.entriesLoading.set(false)
+        },
+        error: () => {
+          this.entriesError.set(true)
+          this.entriesLoading.set(false)
+        },
+      })
+  }
 
   pollStorageSync(taskId: string) {
     timer(0, 2000)
