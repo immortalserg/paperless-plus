@@ -164,7 +164,9 @@ def storage_directory_prefix(document: Document) -> Path:
     components = []
     seen = set()
     hierarchical = os.getenv("PAPERLESS_PLUS_HIERARCHICAL_STORAGE", "false").lower()
-    parent = storage_path if hierarchical in {"1", "true", "yes"} else storage_path.parent
+    parent = (
+        storage_path if hierarchical in {"1", "true", "yes"} else storage_path.parent
+    )
     while parent is not None:
         if parent.pk in seen:
             raise UnsafeFilePathError("Storage path hierarchy contains a cycle.")
