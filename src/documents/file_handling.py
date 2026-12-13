@@ -2,6 +2,7 @@ import logging
 import os
 from pathlib import Path
 
+import pathvalidate
 from django.conf import settings
 
 from documents.models import Document
@@ -153,6 +154,31 @@ def format_filename(document: Document, template_str: str) -> str | None:
     return rendered_filename
 
 
+def storage_directory_prefix(document: Document) -> Path:
+    """Return the parent folder prefix without changing existing root templates."""
+    storage_path = document.storage_path
+    if storage_path is None:
+        return Path("unfiled")
+
+    components = []
+    seen = {storage_path.pk}
+    parent = storage_path.parent
+    while parent is not None:
+        if parent.pk in seen:
+            raise UnsafeFilePathError("Storage path hierarchy contains a cycle.")
+        seen.add(parent.pk)
+        component = pathvalidate.sanitize_filename(
+            parent.name,
+            replacement_text="-",
+        )
+        if component in {"", ".", ".."} or component.casefold() == "unfiled":
+            raise UnsafeFilePathError("Invalid parent storage directory.")
+        components.append(component)
+        parent = parent.parent
+
+    return Path(*reversed(components))
+
+
 def generate_filename(
     doc: Document,
     *,
@@ -212,5 +238,8 @@ def generate_filename(
             f"{context_doc.pk:07}{version_suffix}{counter_str}{filetype_str}"
         )
         full_path = Path(final_filename)
+
+    if use_format:
+        full_path = storage_directory_prefix(context_doc) / full_path
 
     return full_path
