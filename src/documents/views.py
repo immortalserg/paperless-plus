@@ -13,6 +13,7 @@ from datetime import datetime
 from datetime import timedelta
 from http import HTTPStatus
 from inspect import signature
+from io import StringIO
 from itertools import islice
 from pathlib import Path
 from time import mktime
@@ -33,6 +34,7 @@ from django.conf import settings
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import User
 from django.core.cache import cache
+from django.core.management import call_command
 from django.db import connections
 from django.db.migrations.loader import MigrationLoader
 from django.db.migrations.recorder import MigrationRecorder
@@ -4262,10 +4264,25 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
     ordering_fields = ("name", "path", "matching_algorithm", "match", "document_count")
 
     def get_permissions(self):
-        if self.action == "test":
+        if self.action == "storage_plan":
+            self.permission_classes = (IsAuthenticated,)
+        elif self.action == "test":
             # Test action does not require object level permissions
             self.permission_classes = (IsAuthenticated, ViewDocumentsPermissions)
         return super().get_permissions()
+
+    @action(methods=["get"], detail=False, url_path="storage-plan")
+    def storage_plan(self, request):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        output = StringIO()
+        call_command("document_storage_plan", stdout=output)
+        response = HttpResponse(
+            output.getvalue(),
+            content_type="application/x-ndjson",
+        )
+        response["Cache-Control"] = "no-store"
+        return response
 
     def destroy(self, request, *args, **kwargs):
         """
