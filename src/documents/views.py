@@ -4265,7 +4265,7 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
     ordering_fields = ("name", "path", "matching_algorithm", "match", "document_count")
 
     def get_permissions(self):
-        if self.action in {"storage_plan", "storage_sync"}:
+        if self.action in {"storage_plan", "storage_sync", "storage_sync_status"}:
             self.permission_classes = (IsAuthenticated,)
         elif self.action == "test":
             # Test action does not require object level permissions
@@ -4295,7 +4295,26 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
         ):
             raise ValidationError({"confirm": "Explicit confirmation is required."})
         result = synchronize_storage.delay()
+        cache.set(f"paperless-plus:storage-sync:{result.id}", True, 604800)
         return Response({"task_id": result.id}, status=status.HTTP_202_ACCEPTED)
+
+    @action(methods=["get"], detail=False, url_path="storage-sync-status")
+    def storage_sync_status(self, request):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        task_id = request.query_params.get("task_id", "")
+        if len(task_id) != 36 or not cache.get(
+            f"paperless-plus:storage-sync:{task_id}",
+        ):
+            raise NotFound
+        result = synchronize_storage.AsyncResult(task_id)
+        payload = {"state": result.state}
+        if result.state in {"PROGRESS", "SUCCESS"} and isinstance(
+            result.info,
+            dict,
+        ):
+            payload["details"] = result.info
+        return Response(payload)
 
     def destroy(self, request, *args, **kwargs):
         """
