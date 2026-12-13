@@ -155,15 +155,16 @@ def format_filename(document: Document, template_str: str) -> str | None:
 
 
 def storage_directory_prefix(document: Document) -> Path:
-    """Return the parent folder prefix without changing existing root templates."""
+    """Return the physical folder prefix for the configured storage hierarchy."""
     storage_path = document.storage_path
     if storage_path is None:
         enabled = os.getenv("PAPERLESS_PLUS_UNFILED", "false").lower()
         return Path("unfiled") if enabled in {"1", "true", "yes"} else Path()
 
     components = []
-    seen = {storage_path.pk}
-    parent = storage_path.parent
+    seen = set()
+    hierarchical = os.getenv("PAPERLESS_PLUS_HIERARCHICAL_STORAGE", "false").lower()
+    parent = storage_path if hierarchical in {"1", "true", "yes"} else storage_path.parent
     while parent is not None:
         if parent.pk in seen:
             raise UnsafeFilePathError("Storage path hierarchy contains a cycle.")
@@ -173,7 +174,7 @@ def storage_directory_prefix(document: Document) -> Path:
             replacement_text="-",
         )
         if component in {"", ".", ".."} or component.casefold() == "unfiled":
-            raise UnsafeFilePathError("Invalid parent storage directory.")
+            raise UnsafeFilePathError("Invalid storage directory.")
         components.append(component)
         parent = parent.parent
 
