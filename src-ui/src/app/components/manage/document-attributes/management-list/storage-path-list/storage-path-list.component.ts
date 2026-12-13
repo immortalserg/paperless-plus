@@ -20,6 +20,14 @@ import {
 import { StoragePathService } from 'src/app/services/rest/storage-path.service'
 import { ManagementListComponent } from '../management-list.component'
 
+interface StoragePlanEntry {
+  document_id: number
+  archive: boolean
+  source: string
+  target?: string
+  status: string
+}
+
 @Component({
   selector: 'pngx-storage-path-list',
   templateUrl: './storage-path-list.component.html',
@@ -40,7 +48,7 @@ import { ManagementListComponent } from '../management-list.component'
 export class StoragePathListComponent extends ManagementListComponent<StoragePath> {
   private readonly storageService = inject(StoragePathService)
   private readonly storagePermissions = inject(PermissionsService)
-  readonly storagePlan = signal('')
+  readonly storagePlan = signal<StoragePlanEntry[] | null>(null)
   readonly storagePlanLoading = signal(false)
   readonly storagePlanError = signal(false)
 
@@ -51,13 +59,22 @@ export class StoragePathListComponent extends ManagementListComponent<StoragePat
   analyzeStorage() {
     this.storagePlanLoading.set(true)
     this.storagePlanError.set(false)
-    this.storagePlan.set('')
+    this.storagePlan.set(null)
     this.storageService
       .storagePlan()
       .pipe(takeUntil(this.unsubscribeNotifier))
       .subscribe({
         next: (result) => {
-          this.storagePlan.set(result || $localize`No files to analyze`)
+          try {
+            this.storagePlan.set(
+              result
+                .split('\n')
+                .filter((line) => line.trim())
+                .map((line) => JSON.parse(line))
+            )
+          } catch {
+            this.storagePlanError.set(true)
+          }
           this.storagePlanLoading.set(false)
         },
         error: () => {
