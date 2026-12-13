@@ -44,6 +44,7 @@ from documents.double_sided import CollatePlugin
 from documents.file_handling import create_source_path_directory
 from documents.file_handling import delete_empty_directories
 from documents.file_handling import generate_unique_filename
+from documents.file_moves import move_files_for_document
 from documents.matching import prefilter_documents_by_workflowtrigger
 from documents.media_lock import media_lock
 from documents.models import Correspondent
@@ -85,6 +86,38 @@ from paperless_ai.exceptions import LLMTimeoutError
 if settings.AUDIT_LOG_ENABLED:
     from auditlog.models import LogEntry
 logger = logging.getLogger("paperless.tasks")
+
+
+@shared_task(bind=True)
+def synchronize_storage(self) -> dict[str, int]:
+    """Reconcile active document paths using the existing locked file mover."""
+    ids = list(
+        Document.objects.filter(root_document__isnull=True)
+        .exclude(filename__isnull=True)
+        .exclude(filename="")
+        .order_by("pk")
+        .values_list("pk", flat=True),
+    )
+    processed = 0
+    skipped = 0
+    errors = 0
+    for pk in ids:
+        try:
+            if move_files_for_document(pk) is None:
+                skipped += 1
+            else:
+                processed += 1
+        except Exception:
+            logger.exception("Storage synchronization failed for document %s", pk)
+            errors += 1
+        self.update_state(
+            state="PROGRESS",
+            meta={
+                "current": processed + skipped + errors,
+                "total": len(ids),
+            },
+        )
+    return {"processed": processed, "skipped": skipped, "errors": errors}
 
 
 @shared_task
