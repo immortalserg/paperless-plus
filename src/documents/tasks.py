@@ -19,6 +19,8 @@ from django.db import models
 from django.db import transaction
 from django.db.models.signals import post_save
 from django.utils import timezone
+from filelock import FileLock
+from filelock import Timeout
 
 from documents import sanity_checker
 from documents.barcodes import BarcodePlugin
@@ -91,6 +93,15 @@ logger = logging.getLogger("paperless.tasks")
 @shared_task(bind=True)
 def synchronize_storage(self) -> dict[str, int]:
     """Reconcile active document paths using the existing locked file mover."""
+    lock = FileLock(f"{settings.MEDIA_LOCK}.storage-sync")
+    try:
+        with lock.acquire(timeout=0):
+            return _synchronize_storage(self)
+    except Timeout:
+        return {"processed": 0, "skipped": 0, "errors": 0, "already_running": 1}
+
+
+def _synchronize_storage(task) -> dict[str, int]:
     ids = list(
         Document.objects.filter(root_document__isnull=True)
         .exclude(filename__isnull=True)
@@ -110,7 +121,7 @@ def synchronize_storage(self) -> dict[str, int]:
         except Exception:
             logger.exception("Storage synchronization failed for document %s", pk)
             errors += 1
-        self.update_state(
+        task.update_state(
             state="PROGRESS",
             meta={
                 "current": processed + skipped + errors,
