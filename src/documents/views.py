@@ -172,6 +172,7 @@ from documents.models import SavedView
 from documents.models import ShareLink
 from documents.models import ShareLinkBundle
 from documents.models import StoragePath
+from documents.models import StorageSyncEntry
 from documents.models import StorageSyncRun
 from documents.models import Tag
 from documents.models import UiSettings
@@ -4272,6 +4273,7 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
             "storage_sync",
             "storage_sync_status",
             "storage_sync_history",
+            "storage_sync_entries",
         }:
             self.permission_classes = (IsAuthenticated,)
         elif self.action == "test":
@@ -4355,6 +4357,28 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
             "errors",
         )
         page = self.paginate_queryset(runs)
+        return self.get_paginated_response(page)
+
+    @action(methods=["get"], detail=False, url_path="storage-sync-entries")
+    def storage_sync_entries(self, request):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        task_id = request.query_params.get("task_id", "")
+        if not StorageSyncRun.objects.filter(task_id=task_id).exists():
+            raise NotFound
+        entries = StorageSyncEntry.objects.filter(run__task_id=task_id)
+        state = request.query_params.get("state")
+        if state:
+            entries = entries.filter(state=state)
+        page = self.paginate_queryset(
+            entries.order_by("document_id").values(
+                "document_id",
+                "state",
+                "before",
+                "after",
+                "created",
+            ),
+        )
         return self.get_paginated_response(page)
 
     def destroy(self, request, *args, **kwargs):
