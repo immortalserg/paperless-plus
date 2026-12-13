@@ -1,11 +1,12 @@
 import { NgClass, NgTemplateOutlet } from '@angular/common'
-import { Component, inject } from '@angular/core'
+import { Component, inject, signal } from '@angular/core'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { RouterModule } from '@angular/router'
 import {
   NgbDropdownModule,
   NgbPaginationModule,
 } from '@ng-bootstrap/ng-bootstrap'
+import { takeUntil } from 'rxjs'
 import { BootstrapIconComponent } from 'src/app/components/common/bootstrap-icon/bootstrap-icon.component'
 import { StoragePathEditDialogComponent } from 'src/app/components/common/edit-dialog/storage-path-edit-dialog/storage-path-edit-dialog.component'
 import { FILTER_HAS_STORAGE_PATH_ANY } from 'src/app/data/filter-rule-type'
@@ -18,7 +19,7 @@ import { ManagementListComponent } from '../management-list.component'
 
 @Component({
   selector: 'pngx-storage-path-list',
-  templateUrl: './../management-list.component.html',
+  templateUrl: './storage-path-list.component.html',
   styleUrls: ['./../management-list.component.scss'],
   imports: [
     SortableDirective,
@@ -34,6 +35,46 @@ import { ManagementListComponent } from '../management-list.component'
   ],
 })
 export class StoragePathListComponent extends ManagementListComponent<StoragePath> {
+  readonly folderTree = signal<StoragePath[]>([])
+  readonly collapsedFolders = signal<Set<number>>(new Set())
+  readonly treeMode = signal(false)
+
+  override reloadData(extraParams: { [key: string]: any } = null) {
+    super.reloadData(extraParams)
+    this.service
+      .listAll()
+      .pipe(takeUntil(this.unsubscribeNotifier))
+      .subscribe((result) => this.folderTree.set(result.results))
+  }
+
+  toggleFolder(id: number) {
+    this.collapsedFolders.update((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  hasChildren(folder: StoragePath): boolean {
+    return this.folderTree().some((child) => child.parent === folder.id)
+  }
+
+  visibleFolders(): StoragePath[] {
+    const folders = this.filterData(this.folderTree())
+    const byId = new Map(folders.map((folder) => [folder.id, folder]))
+    return folders.filter((folder) => {
+      const seen = new Set([folder.id])
+      let parent = folder.parent
+      while (parent != null && !seen.has(parent)) {
+        if (this.collapsedFolders().has(parent)) return false
+        seen.add(parent)
+        parent = byId.get(parent)?.parent
+      }
+      return true
+    })
+  }
+
   constructor() {
     super()
     this.service = inject(StoragePathService)
@@ -75,7 +116,9 @@ export class StoragePathListComponent extends ManagementListComponent<StoragePat
     let parent = folder.parent
     let depth = 0
     while (parent != null && !seen.has(parent)) {
-      const ancestor = this.data().find((item) => item.id === parent)
+      const ancestor = (this.treeMode() ? this.folderTree() : this.data()).find(
+        (item) => item.id === parent
+      )
       if (!ancestor) break
       seen.add(parent)
       depth++
