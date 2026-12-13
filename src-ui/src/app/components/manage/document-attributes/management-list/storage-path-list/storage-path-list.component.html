@@ -8,8 +8,39 @@
       <div class="alert alert-danger mt-2" i18n>Storage analysis failed.</div>
     }
     @if (storagePlan()) {
-      <pre class="border rounded p-2 mt-2 overflow-auto" style="max-height: 24rem">{{ storagePlan() }}</pre>
-      <button type="button" class="btn btn-sm btn-outline-secondary" (click)="storagePlan.set('')" i18n>Close analysis</button>
+      <div class="table-responsive mt-2" style="max-height: 24rem">
+        <table class="table table-sm">
+          <thead>
+            <tr>
+              <th i18n>Document</th>
+              <th i18n>File type</th>
+              <th i18n>Current path</th>
+              <th i18n>Target path</th>
+              <th i18n>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (entry of storagePlan(); track $index) {
+              <tr>
+                <td>{{ entry.document_id }}</td>
+                <td>
+                  @if (entry.archive) {
+                    <ng-container i18n>Archive</ng-container>
+                  } @else {
+                    <ng-container i18n>Original</ng-container>
+                  }
+                </td>
+                <td>{{ entry.source }}</td>
+                <td>{{ entry.target }}</td>
+                <td>{{ entry.status }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="5" i18n>No files to analyze</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-secondary" (click)="storagePlan.set(null)" i18n>Close analysis</button>
     }
   </div>
 }
