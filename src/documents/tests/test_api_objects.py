@@ -336,19 +336,36 @@ class TestApiStoragePaths(DirectoriesMixin, APITestCase):
             mime_type="application/pdf",
             storage_path=self.sp1,
         )
-        response = self.client.patch(
-            f"{self.ENDPOINT}{self.sp1.pk}/",
-            data={
-                "path": "somewhere/{created} - {title}",
-            },
+        child = StoragePath.objects.create(
+            name="Child",
+            path="{{ title }}",
+            parent=self.sp1,
         )
+        grandchild = StoragePath.objects.create(
+            name="Grandchild",
+            path="{{ title }}",
+            parent=child,
+        )
+        descendant = Document.objects.create(
+            mime_type="application/pdf",
+            storage_path=grandchild,
+            checksum="descendant",
+        )
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.patch(
+                f"{self.ENDPOINT}{self.sp1.pk}/",
+                data={
+                    "path": "somewhere/{created} - {title}",
+                },
+            )
+            bulk_update_mock.assert_not_called()
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
 
         bulk_update_mock.assert_called_once()
 
         self.assertCountEqual(
-            [document.pk],
+            [document.pk, descendant.pk],
             bulk_update_mock.call_args.kwargs["kwargs"]["document_ids"],
         )
 
