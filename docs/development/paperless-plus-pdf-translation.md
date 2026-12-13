@@ -132,3 +132,11 @@ Recommend read-only SMB access to managed documents and tags, with a separate wr
 - SMB recommendations: read-only archive and tag views, writable authenticated consume share, least-privilege service account, no anonymous write. Shared filesystem access bypasses application ACLs; use separate permission-scoped shares if necessary. Do not assume SMB uploader identity is available to the consumer; use explicitly configured per-share/folder ownership and permissions.
 - UI: enable folder mirroring, select unknown-folder behavior, configure per-folder defaults, show import status and errors, rebuild folder tree. Synchronize folder rename/move with ingestion mappings safely.
 - Tests: nested upload, partial copy, duplicate, unknown folder, permissions, workflow precedence, rename during upload, failed import recovery, SMB polling and no recursive import of translations or tag links.
+
+## Default unfiled storage
+
+- Documents without an assigned storage path are stored in the reserved physical directory `unfiled/`, displayed as a localized "Unfiled" folder.
+- Root storage paths with no parent remain valid named folders; their documents are not treated as unfiled merely because the folder has no parent.
+- Removing a document's storage path moves its files and linked translations to the unfiled directory through the normal file mover.
+- Existing installations require a controlled migration or reconciliation for previously unassigned files. Do not move files directly in a schema migration.
+- The reserved folder must be protected against naming collisions and included in the ingestion routing and tag-link reconciliation tests.
