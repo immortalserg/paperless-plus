@@ -1,0 +1,34 @@
+import logging
+import os
+
+from django.db import transaction
+from django.db.models.signals import post_delete
+from django.db.models.signals import post_save
+from django.dispatch import receiver
+
+from documents.models import StoragePath
+
+logger = logging.getLogger(__name__)
+
+
+def refresh_consume_tree():
+    from django.core.management import call_command
+
+    try:
+        call_command("document_consume_tree", apply=True)
+    except Exception:
+        logger.exception("Could not refresh consumption directory tree.")
+
+
+@receiver(post_save, sender=StoragePath)
+@receiver(post_delete, sender=StoragePath)
+def storage_path_changed(sender, instance, **kwargs):
+    if kwargs.get("raw"):
+        return
+    if os.getenv("PAPERLESS_PLUS_CONSUME_STORAGE_PATHS", "false").lower() not in {
+        "1",
+        "true",
+        "yes",
+    }:
+        return
+    transaction.on_commit(refresh_consume_tree, using=kwargs.get("using"))
