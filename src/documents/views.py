@@ -4303,10 +4303,26 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
             or request.data.get("confirm") is not True
         ):
             raise ValidationError({"confirm": "Explicit confirmation is required."})
+        retry_task_id = request.data.get("retry_task_id")
+        if retry_task_id is not None:
+            if not isinstance(retry_task_id, str) or len(retry_task_id) != 36:
+                raise ValidationError({"retry_task_id": "Invalid task identifier."})
+            previous = StorageSyncRun.objects.filter(task_id=retry_task_id).first()
+            if previous is None:
+                raise NotFound
+            if previous.state not in {"SUCCESS", "FAILURE", "INTERRUPTED"}:
+                raise ValidationError({"retry_task_id": "Task is not finished."})
+            if not previous.entries.filter(
+                state__in=["ERROR", "INTERRUPTED"],
+            ).exists():
+                raise ValidationError({"retry_task_id": "No entries to retry."})
         task_id = str(uuid4())
         run = StorageSyncRun.objects.create(task_id=task_id)
         try:
-            synchronize_storage.apply_async(task_id=task_id)
+            synchronize_storage.apply_async(
+                kwargs={"retry_task_id": retry_task_id},
+                task_id=task_id,
+            )
         except Exception:
             run.state = "FAILURE"
             run.finished = timezone.now()
