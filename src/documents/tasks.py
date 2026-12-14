@@ -94,7 +94,7 @@ logger = logging.getLogger("paperless.tasks")
 
 
 @shared_task(bind=True)
-def synchronize_storage(self) -> dict[str, int]:
+def synchronize_storage(self, retry_task_id: str | None = None) -> dict[str, int]:
     """Reconcile active document paths using the existing locked file mover."""
     lock = FileLock(f"{settings.MEDIA_LOCK}.storage-sync")
     try:
@@ -109,7 +109,7 @@ def synchronize_storage(self) -> dict[str, int]:
             ).update(state="INTERRUPTED")
             interrupted.update(state="INTERRUPTED", finished=timezone.now())
             try:
-                return _synchronize_storage(self)
+                return _synchronize_storage(self, retry_task_id)
             except Exception:
                 StorageSyncEntry.objects.filter(
                     run__task_id=self.request.id,
@@ -128,9 +128,17 @@ def synchronize_storage(self) -> dict[str, int]:
         return {"processed": 0, "skipped": 0, "errors": 0, "already_running": 1}
 
 
-def _synchronize_storage(task) -> dict[str, int]:
+def _synchronize_storage(task, retry_task_id: str | None = None) -> dict[str, int]:
+    documents = Document.objects.filter(root_document__isnull=True)
+    if retry_task_id is not None:
+        documents = documents.filter(
+            pk__in=StorageSyncEntry.objects.filter(
+                run__task_id=retry_task_id,
+                state__in=["ERROR", "INTERRUPTED"],
+            ).values("document_id"),
+        )
     ids = list(
-        Document.objects.filter(root_document__isnull=True)
+        documents
         .exclude(filename__isnull=True)
         .exclude(filename="")
         .order_by("pk")
