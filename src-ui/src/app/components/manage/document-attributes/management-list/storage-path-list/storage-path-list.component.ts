@@ -123,7 +123,10 @@ export class StoragePathListComponent extends ManagementListComponent<StoragePat
       .pipe(
         exhaustMap(() => this.storageService.storageSyncStatus(taskId)),
         takeWhile(
-          (result) => !['SUCCESS', 'FAILURE', 'REVOKED'].includes(result.state),
+          (result) =>
+            !['SUCCESS', 'FAILURE', 'REVOKED', 'INTERRUPTED', 'SKIPPED'].includes(
+              result.state
+            ),
           true
         ),
         takeUntil(this.unsubscribeNotifier)
