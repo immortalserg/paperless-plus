@@ -18,6 +18,7 @@ import {
   PermissionType,
 } from 'src/app/services/permissions.service'
 import {
+  ConsumeTree,
   StoragePathService,
   StorageSyncEntry,
   StorageSyncPage,
@@ -56,6 +57,33 @@ interface StoragePlanEntry {
 export class StoragePathListComponent extends ManagementListComponent<StoragePath> {
   private readonly storageService = inject(StoragePathService)
   private readonly storagePermissions = inject(PermissionsService)
+  readonly consumeTree = signal<ConsumeTree | null>(null)
+  readonly consumeTreeLoading = signal(false)
+  readonly consumeTreeError = signal('')
+  readonly consumeTreeConfirmed = signal(false)
+
+  loadConsumeTree(apply = false) {
+    if (this.consumeTreeLoading() || (apply && !this.consumeTreeConfirmed())) return
+    this.consumeTreeLoading.set(true)
+    this.consumeTreeError.set('')
+    this.consumeTreeConfirmed.set(false)
+    this.storageService
+      .consumeTree(apply)
+      .pipe(takeUntil(this.unsubscribeNotifier))
+      .subscribe({
+        next: (result) => {
+          this.consumeTree.set(result)
+          this.consumeTreeLoading.set(false)
+        },
+        error: (error) => {
+          this.consumeTreeError.set(
+            String(error.error?.consume_tree || error.message || 'Error')
+          )
+          this.consumeTreeLoading.set(false)
+        },
+      })
+  }
+
   readonly storagePlan = signal<StoragePlanEntry[] | null>(null)
   readonly storagePlanLoading = signal(false)
   readonly storagePlanError = signal(false)
