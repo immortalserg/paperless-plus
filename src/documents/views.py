@@ -36,6 +36,7 @@ from django.contrib.auth.models import Group
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import connections
 from django.db.migrations.loader import MigrationLoader
 from django.db.migrations.recorder import MigrationRecorder
@@ -4274,12 +4275,41 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
             "storage_sync_status",
             "storage_sync_history",
             "storage_sync_entries",
+            "consume_tree",
         }:
             self.permission_classes = (IsAuthenticated,)
         elif self.action == "test":
             # Test action does not require object level permissions
             self.permission_classes = (IsAuthenticated, ViewDocumentsPermissions)
         return super().get_permissions()
+
+    @action(methods=["get", "post"], detail=False, url_path="consume-tree")
+    def consume_tree(self, request):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        enabled = os.getenv("PAPERLESS_PLUS_CONSUME_STORAGE_PATHS", "false").lower() in {
+            "1",
+            "true",
+            "yes",
+        }
+        apply = request.method == "POST"
+        if apply and (
+            not isinstance(request.data, dict)
+            or request.data.get("confirm") is not True
+        ):
+            raise ValidationError({"confirm": "Explicit confirmation is required."})
+        output = StringIO()
+        try:
+            call_command("document_consume_tree", apply=apply, stdout=output)
+        except (CommandError, OSError) as exc:
+            raise ValidationError({"consume_tree": str(exc)}) from exc
+        return Response(
+            {
+                "enabled": enabled,
+                "recursive": settings.CONSUMER_RECURSIVE,
+                "folders": output.getvalue().splitlines(),
+            },
+        )
 
     @action(methods=["get"], detail=False, url_path="storage-plan")
     def storage_plan(self, request):
