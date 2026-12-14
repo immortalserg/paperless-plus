@@ -1,5 +1,30 @@
 @if (canAnalyzeStorage()) {
   <div class="mb-3">
+    <h5 i18n>SMB import folders</h5>
+    <button type="button" class="btn btn-outline-secondary" [disabled]="consumeTreeLoading()" (click)="loadConsumeTree()" i18n>Preview import folders</button>
+    @if (consumeTree(); as tree) {
+      @if (!tree.enabled || !tree.recursive) {
+        <div class="alert alert-warning mt-2" i18n>Enable storage folder routing and recursive consumption in server configuration.</div>
+      }
+      <ul class="mt-2">
+        @for (folder of tree.folders; track folder) {
+          <li>{{ folder }}</li>
+        }
+      </ul>
+      <label class="form-check">
+        <input type="checkbox" class="form-check-input" [ngModel]="consumeTreeConfirmed()" (ngModelChange)="consumeTreeConfirmed.set($event)" />
+        <span class="form-check-label" i18n>Create missing import folders</span>
+      </label>
+      <button type="button" class="btn btn-outline-secondary" [disabled]="consumeTreeLoading() || !consumeTreeConfirmed()" (click)="loadConsumeTree(true)" i18n>Refresh import folders</button>
+    }
+    @if (consumeTreeLoading()) {
+      <span class="ms-2" role="status" i18n>Loading import folders...</span>
+    }
+    @if (consumeTreeError()) {
+      <div class="alert alert-danger mt-2">{{ consumeTreeError() }}</div>
+    }
+  </div>
+  <div class="mb-3">
     <button type="button" class="btn btn-outline-secondary" [disabled]="historyLoading()" (click)="loadHistory()" i18n>Synchronization history</button>
     @if (historyLoading()) {
       <span class="ms-2" role="status" i18n>Loading history...</span>
