@@ -141,13 +141,13 @@ export class StoragePathListComponent extends ManagementListComponent<StoragePat
       })
   }
 
-  synchronizeStorage() {
+  synchronizeStorage(retryTaskId?: string) {
     if (!this.syncConfirmed() || this.syncSubmitting()) return
     this.syncConfirmed.set(false)
     this.syncSubmitting.set(true)
     this.syncError.set(false)
     this.storageService
-      .synchronizeStorage()
+      .synchronizeStorage(retryTaskId)
       .pipe(takeUntil(this.unsubscribeNotifier))
       .subscribe({
         next: (result) => {
