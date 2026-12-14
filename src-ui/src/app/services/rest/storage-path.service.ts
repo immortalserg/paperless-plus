@@ -50,7 +50,9 @@ export class StoragePathService extends AbstractNameFilterService<StoragePath> {
     this.resourceName = 'storage_paths'
   }
 
-  public synchronizeStorage(retryTaskId?: string): Observable<{ task_id: string }> {
+  public synchronizeStorage(
+    retryTaskId?: string
+  ): Observable<{ task_id: string }> {
     return this.http.post<{ task_id: string }>(
       `${this.getResourceUrl()}storage-sync/`,
       { confirm: true, retry_task_id: retryTaskId }
