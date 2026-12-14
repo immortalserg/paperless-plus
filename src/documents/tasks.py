@@ -99,8 +99,32 @@ def synchronize_storage(self) -> dict[str, int]:
     lock = FileLock(f"{settings.MEDIA_LOCK}.storage-sync")
     try:
         with lock.acquire(timeout=0):
-            return _synchronize_storage(self)
+            # The exclusive lock proves no previous worker still owns this job.
+            interrupted = StorageSyncRun.objects.filter(
+                state="STARTED",
+            ).exclude(task_id=self.request.id)
+            StorageSyncEntry.objects.filter(
+                run__in=interrupted,
+                state="STARTED",
+            ).update(state="INTERRUPTED")
+            interrupted.update(state="INTERRUPTED", finished=timezone.now())
+            try:
+                return _synchronize_storage(self)
+            except Exception:
+                StorageSyncEntry.objects.filter(
+                    run__task_id=self.request.id,
+                    state="STARTED",
+                ).update(state="INTERRUPTED")
+                StorageSyncRun.objects.filter(task_id=self.request.id).update(
+                    state="FAILURE",
+                    finished=timezone.now(),
+                )
+                raise
     except Timeout:
+        StorageSyncRun.objects.filter(task_id=self.request.id).update(
+            state="SKIPPED",
+            finished=timezone.now(),
+        )
         return {"processed": 0, "skipped": 0, "errors": 0, "already_running": 1}
 
 
