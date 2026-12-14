@@ -34,5 +34,6 @@ class DocumentsConfig(AppConfig):
         document_updated.connect(add_or_update_document_in_llm_index)
 
         import documents.schema  # noqa: F401
+        import documents.signals.consume_tree  # noqa: F401
 
         AppConfig.ready(self)
