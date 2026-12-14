@@ -75,6 +75,11 @@
       <span class="form-check-label" i18n>I confirm that document files may be moved.</span>
     </label>
     <button type="button" class="btn btn-outline-warning" [disabled]="!syncConfirmed() || syncSubmitting() || !!syncTaskId()" (click)="synchronizeStorage()" i18n>Synchronize storage</button>
+    @if (selectedRun(); as run) {
+      @if (['SUCCESS', 'FAILURE', 'INTERRUPTED'].includes(run.state) && (run.errors > 0 || run.state !== 'SUCCESS')) {
+        <button type="button" class="btn btn-outline-warning ms-2" [disabled]="!syncConfirmed() || syncSubmitting() || !!syncTaskId()" (click)="synchronizeStorage(run.task_id)" i18n>Retry failed documents</button>
+      }
+    }
     @if (syncTaskId()) {
       <div class="alert alert-info mt-2">
         <span i18n>Synchronization status:</span> {{ syncStatus()?.state || 'PENDING' }}
