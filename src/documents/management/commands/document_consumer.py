@@ -368,6 +368,22 @@ def _tags_from_path(filepath: Path, consumption_dir: Path) -> list[int]:
     return list(tag_ids)
 
 
+def _safe_consume_path(filepath: Path, consumption_dir: Path) -> bool:
+    """Reject symlink components before resolving a watched path."""
+    try:
+        relative = filepath.relative_to(consumption_dir)
+        current = consumption_dir
+        for part in relative.parts:
+            if part == "..":
+                return False
+            current = current / part
+            if current.is_symlink():
+                return False
+        return filepath.resolve().is_relative_to(consumption_dir.resolve())
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
 def _storage_from_path(filepath: Path, consumption_dir: Path) -> int | None:
     """Resolve an existing global storage hierarchy without creating folders."""
     relative = filepath.relative_to(consumption_dir)
@@ -416,6 +432,9 @@ def _consume_file(
         Callers must not record the file as queued on failure, or the rescan
         will never retry it.
     """
+    if not _safe_consume_path(filepath, consumption_dir):
+        return False
+
     # Verify file still exists and is accessible
     try:
         if not filepath.is_file():
@@ -595,6 +614,8 @@ class Command(BaseCommand):
         queued: dict[Path, QueuedFile] = {}
 
         for filepath in directory.glob(glob_pattern):
+            if not _safe_consume_path(filepath, directory):
+                continue
             # Use filter to check if file should be processed
             if not filepath.is_file():
                 continue
@@ -636,6 +657,8 @@ class Command(BaseCommand):
         glob_pattern = "**/*" if recursive else "*"
 
         for filepath in directory.glob(glob_pattern):
+            if not _safe_consume_path(filepath, directory):
+                continue
             if not filepath.is_file():
                 continue
 
@@ -740,7 +763,10 @@ class Command(BaseCommand):
                 ):
                     # Process each change
                     for change_type, path in changes:
-                        path = Path(path).resolve()
+                        path = Path(path)
+                        if not _safe_consume_path(path, directory):
+                            continue
+                        path = path.resolve()
                         if change_type == Change.deleted:
                             # Consumed (or otherwise removed); a later file
                             # reusing this name must not be skipped as
@@ -769,6 +795,8 @@ class Command(BaseCommand):
                         # rescan does not re-queue them while the consume task
                         # has yet to remove them from disk, but does retry a
                         # failed publish instead of stranding it
+                        if not _safe_consume_path(stable_path, directory):
+                            continue
                         fingerprint = QueuedFile.capture(stable_path)
                         if fingerprint is not None and _consume_file(
                             filepath=stable_path,
