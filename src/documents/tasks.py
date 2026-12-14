@@ -138,8 +138,7 @@ def _synchronize_storage(task, retry_task_id: str | None = None) -> dict[str, in
             ).values("document_id"),
         )
     ids = list(
-        documents
-        .exclude(filename__isnull=True)
+        documents.exclude(filename__isnull=True)
         .exclude(filename="")
         .order_by("pk")
         .values_list("pk", flat=True),
