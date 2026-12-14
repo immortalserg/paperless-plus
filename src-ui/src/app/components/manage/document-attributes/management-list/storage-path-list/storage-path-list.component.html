@@ -92,7 +92,7 @@
             }
           }
         }
-        @if (syncStatus()?.state === 'SUCCESS' || syncStatus()?.state === 'FAILURE' || syncStatus()?.state === 'REVOKED') {
+        @if (syncStatus()?.state === 'SUCCESS' || syncStatus()?.state === 'FAILURE' || syncStatus()?.state === 'REVOKED' || syncStatus()?.state === 'INTERRUPTED' || syncStatus()?.state === 'SKIPPED') {
           <button type="button" class="btn btn-sm btn-outline-secondary" (click)="syncTaskId.set(''); syncStatus.set(null)" i18n>Close</button>
         }
       </div>
