@@ -3,6 +3,12 @@ import { Observable } from 'rxjs'
 import { StoragePath } from 'src/app/data/storage-path'
 import { AbstractNameFilterService } from './abstract-name-filter-service'
 
+export interface ConsumeTree {
+  enabled: boolean
+  recursive: boolean
+  folders: string[]
+}
+
 export interface StorageSyncStatus {
   state: string
   details?: {
@@ -83,6 +89,13 @@ export class StoragePathService extends AbstractNameFilterService<StoragePath> {
       `${this.getResourceUrl()}storage-sync-entries/`,
       { params: { task_id: taskId, page } }
     )
+  }
+
+  public consumeTree(apply = false): Observable<ConsumeTree> {
+    const url = `${this.getResourceUrl()}consume-tree/`
+    return apply
+      ? this.http.post<ConsumeTree>(url, { confirm: true })
+      : this.http.get<ConsumeTree>(url)
   }
 
   public storagePlan(): Observable<string> {
