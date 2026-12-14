@@ -9,6 +9,7 @@ native OS notifications and polling fallback.
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
@@ -20,6 +21,7 @@ from django import db
 from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
+from pathvalidate import sanitize_filename
 from watchfiles import Change
 from watchfiles import DefaultFilter
 from watchfiles import watch
@@ -28,6 +30,7 @@ from documents.data_models import ConsumableDocument
 from documents.data_models import DocumentMetadataOverrides
 from documents.data_models import DocumentSource
 from documents.models import PaperlessTask
+from documents.models import StoragePath
 from documents.models import Tag
 from documents.parsers import get_supported_file_extensions
 from documents.tasks import consume_file
@@ -365,6 +368,35 @@ def _tags_from_path(filepath: Path, consumption_dir: Path) -> list[int]:
     return list(tag_ids)
 
 
+def _storage_from_path(filepath: Path, consumption_dir: Path) -> int | None:
+    """Resolve an existing global storage hierarchy without creating folders."""
+    relative = filepath.relative_to(consumption_dir)
+    if filepath.resolve() != filepath or not filepath.resolve().is_relative_to(
+        consumption_dir.resolve(),
+    ):
+        raise ValueError("Unsafe consumption path.")
+    parts = relative.parent.parts
+    if not parts or parts == ("unfiled",):
+        return None
+
+    db.close_old_connections()
+    parent_id = None
+    for part in parts:
+        matches = [
+            folder.pk
+            for folder in StoragePath.objects.filter(
+                parent_id=parent_id,
+                owner__isnull=True,
+            )
+            if sanitize_filename(folder.name, replacement_text="-").casefold()
+            == part.casefold()
+        ]
+        if len(matches) != 1:
+            raise ValueError("Unknown or ambiguous consumption folder.")
+        parent_id = matches[0]
+    return parent_id
+
+
 def _consume_file(
     filepath: Path,
     consumption_dir: Path,
@@ -393,6 +425,18 @@ def _consume_file(
         logger.warning(f"Not consuming {filepath}: {e}")
         return False
 
+    storage_path_id = None
+    if os.getenv("PAPERLESS_PLUS_CONSUME_STORAGE_PATHS", "false").lower() in {
+        "1",
+        "true",
+        "yes",
+    }:
+        try:
+            storage_path_id = _storage_from_path(filepath, consumption_dir)
+        except (ValueError, OSError):
+            logger.warning("Cannot resolve storage folder for %s", filepath)
+            return False
+
     # Get tags from path if configured
     tag_ids: list[int] | None = None
     if subdirs_as_tags:
@@ -410,7 +454,10 @@ def _consume_file(
                     source=DocumentSource.ConsumeFolder,
                     original_file=filepath,
                 ),
-                "overrides": DocumentMetadataOverrides(tag_ids=tag_ids),
+                "overrides": DocumentMetadataOverrides(
+                    tag_ids=tag_ids,
+                    storage_path_id=storage_path_id,
+                ),
             },
             headers={"trigger_source": PaperlessTask.TriggerSource.FOLDER_CONSUME},
         )
