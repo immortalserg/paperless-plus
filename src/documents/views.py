@@ -4287,7 +4287,9 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
     def consume_tree(self, request):
         if not request.user.is_superuser:
             raise PermissionDenied
-        enabled = os.getenv("PAPERLESS_PLUS_CONSUME_STORAGE_PATHS", "false").lower() in {
+        enabled = os.getenv(
+            "PAPERLESS_PLUS_CONSUME_STORAGE_PATHS", "false"
+        ).lower() in {
             "1",
             "true",
             "yes",
