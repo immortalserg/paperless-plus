@@ -368,6 +368,30 @@ def _tags_from_path(filepath: Path, consumption_dir: Path) -> list[int]:
     return list(tag_ids)
 
 
+def _hierarchical_tags_from_path(parts: tuple[str, ...]) -> list[int]:
+    """Resolve existing global tags by their complete hierarchy."""
+    if not parts:
+        raise ValueError("A tag folder is required.")
+    db.close_old_connections()
+    parent_id = None
+    ids = []
+    for part in parts:
+        matches = [
+            tag.pk
+            for tag in Tag.objects.filter(
+                tn_parent_id=parent_id,
+                owner__isnull=True,
+            )
+            if sanitize_filename(tag.name, replacement_text="-").casefold()
+            == part.casefold()
+        ]
+        if len(matches) != 1:
+            raise ValueError("Unknown or ambiguous tag folder.")
+        parent_id = matches[0]
+        ids.append(parent_id)
+    return ids
+
+
 def _safe_consume_path(filepath: Path, consumption_dir: Path) -> bool:
     """Reject symlink components before resolving a watched path."""
     try:
@@ -445,7 +469,22 @@ def _consume_file(
         return False
 
     storage_path_id = None
-    if os.getenv("PAPERLESS_PLUS_CONSUME_STORAGE_PATHS", "false").lower() in {
+    tag_ids: list[int] | None = None
+    parts = filepath.relative_to(consumption_dir).parent.parts
+    tag_route = bool(parts and parts[0].casefold() == "by-tags")
+    if tag_route:
+        if os.getenv("PAPERLESS_PLUS_CONSUME_TAG_PATHS", "false").lower() not in {
+            "1",
+            "true",
+            "yes",
+        }:
+            return False
+        try:
+            tag_ids = _hierarchical_tags_from_path(parts[1:])
+        except (ValueError, OSError):
+            logger.warning("Cannot resolve tag folder for %s", filepath)
+            return False
+    elif os.getenv("PAPERLESS_PLUS_CONSUME_STORAGE_PATHS", "false").lower() in {
         "1",
         "true",
         "yes",
@@ -457,8 +496,7 @@ def _consume_file(
             return False
 
     # Get tags from path if configured
-    tag_ids: list[int] | None = None
-    if subdirs_as_tags:
+    if subdirs_as_tags and not tag_route:
         try:
             tag_ids = _tags_from_path(filepath, consumption_dir)
         except Exception:
