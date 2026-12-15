@@ -1,0 +1,377 @@
+@if (canAnalyzeStorage()) {
+  <div class="mb-3">
+    <h5 i18n>SMB import folders</h5>
+    <button type="button" class="btn btn-outline-secondary" [disabled]="consumeTreeLoading()" (click)="loadConsumeTree()" i18n>Preview import folders</button>
+    @if (consumeTree(); as tree) {
+      @if (!tree.enabled || !tree.recursive) {
+        <div class="alert alert-warning mt-2" i18n>Enable storage folder routing and recursive consumption in server configuration.</div>
+      }
+      <ul class="mt-2">
+        @for (folder of tree.folders; track folder) {
+          <li>{{ folder }}</li>
+        }
+      </ul>
+      <label class="form-check">
+        <input type="checkbox" class="form-check-input" [ngModel]="consumeTreeConfirmed()" (ngModelChange)="consumeTreeConfirmed.set($event)" />
+        <span class="form-check-label" i18n>Create missing import folders</span>
+      </label>
+      <button type="button" class="btn btn-outline-secondary" [disabled]="consumeTreeLoading() || !consumeTreeConfirmed()" (click)="loadConsumeTree(true)" i18n>Refresh import folders</button>
+    }
+    @if (consumeTreeLoading()) {
+      <span class="ms-2" role="status" i18n>Loading import folders...</span>
+    }
+    @if (consumeTreeError()) {
+      <div class="alert alert-danger mt-2">{{ consumeTreeError() }}</div>
+    }
+  </div>
+  <div class="mb-3">
+    <button type="button" class="btn btn-outline-secondary" [disabled]="historyLoading()" (click)="loadHistory()" i18n>Synchronization history</button>
+    @if (historyLoading()) {
+      <span class="ms-2" role="status" i18n>Loading history...</span>
+    }
+    @if (historyError()) {
+      <div class="alert alert-danger mt-2" i18n>Could not load history.</div>
+    }
+    @if (history(); as journal) {
+      <div class="table-responsive mt-2">
+        <table class="table table-sm">
+          <thead>
+            <tr>
+              <th i18n>Created</th>
+              <th i18n>Status</th>
+              <th i18n>Processed</th>
+              <th i18n>Skipped</th>
+              <th i18n>Errors</th>
+              <th i18n>Details</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (run of journal.results; track run.task_id) {
+              <tr>
+                <td>{{ run.created | date:'medium' }}</td>
+                <td>{{ run.state }}</td>
+                <td>{{ run.processed }} / {{ run.total }}</td>
+                <td>{{ run.skipped }}</td>
+                <td>{{ run.errors }}</td>
+                <td><button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="entriesLoading()" (click)="loadEntries(run)" i18n>View</button></td>
+              </tr>
+            } @empty {
+              <tr><td colspan="6" i18n>No synchronization history</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="historyLoading() || historyPage() <= 1" (click)="loadHistory(historyPage() - 1)" i18n>Previous</button>
+      <span class="mx-2">{{ historyPage() }}</span>
+      <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="historyLoading() || !journal.next" (click)="loadHistory(historyPage() + 1)" i18n>Next</button>
+    }
+    @if (selectedRun(); as run) {
+      <div class="mt-3">
+        <h5 i18n>Document results</h5>
+        @if (entriesLoading()) {
+          <span role="status" i18n>Loading documents...</span>
+        }
+        @if (entriesError()) {
+          <div class="alert alert-danger" i18n>Could not load document results.</div>
+        }
+        @if (entries(); as page) {
+          @for (entry of page.results; track entry.document_id) {
+            <details class="mb-2">
+              <summary>{{ entry.document_id }} — {{ entry.state }}</summary>
+              <div i18n>Before</div>
+              <pre>{{ entry.before | json }}</pre>
+              <div i18n>After</div>
+              <pre>{{ entry.after | json }}</pre>
+            </details>
+          } @empty {
+            <p i18n>No document results</p>
+          }
+          <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="entriesLoading() || entriesPage() <= 1" (click)="loadEntries(run, entriesPage() - 1)" i18n>Previous</button>
+          <span class="mx-2">{{ entriesPage() }}</span>
+          <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="entriesLoading() || !page.next" (click)="loadEntries(run, entriesPage() + 1)" i18n>Next</button>
+        }
+        <button type="button" class="btn btn-sm btn-outline-secondary ms-2" [disabled]="entriesLoading()" (click)="selectedRun.set(null); entries.set(null)" i18n>Close</button>
+      </div>
+    }
+  </div>
+  <div class="mb-3">
+    <label class="form-check">
+      <input type="checkbox" class="form-check-input" [ngModel]="syncConfirmed()" (ngModelChange)="syncConfirmed.set($event)" />
+      <span class="form-check-label" i18n>I confirm that document files may be moved.</span>
+    </label>
+    <button type="button" class="btn btn-outline-warning" [disabled]="!syncConfirmed() || syncSubmitting() || !!syncTaskId()" (click)="synchronizeStorage()" i18n>Synchronize storage</button>
+    @if (selectedRun(); as run) {
+      @if (['SUCCESS', 'FAILURE', 'INTERRUPTED'].includes(run.state) && (run.errors > 0 || run.state !== 'SUCCESS')) {
+        <button type="button" class="btn btn-outline-warning ms-2" [disabled]="!syncConfirmed() || syncSubmitting() || !!syncTaskId()" (click)="synchronizeStorage(run.task_id)" i18n>Retry failed documents</button>
+      }
+    }
+    @if (syncTaskId()) {
+      <div class="alert alert-info mt-2">
+        <span i18n>Synchronization status:</span> {{ syncStatus()?.state || 'PENDING' }}
+        @if (syncStatus()?.details; as details) {
+          @if (details.total !== undefined) {
+            <div>{{ details.current }} / {{ details.total }}</div>
+            <progress class="w-100" [value]="details.current || 0" [max]="details.total || 1"></progress>
+          }
+          @if (syncStatus()?.state === 'SUCCESS') {
+            <div><span i18n>Processed:</span> {{ details.processed }}</div>
+            <div><span i18n>Skipped:</span> {{ details.skipped }}</div>
+            <div><span i18n>Errors:</span> {{ details.errors }}</div>
+            @if (details.already_running) {
+              <div i18n>Another synchronization is already running.</div>
+            }
+          }
+        }
+        @if (syncStatus()?.state === 'SUCCESS' || syncStatus()?.state === 'FAILURE' || syncStatus()?.state === 'REVOKED' || syncStatus()?.state === 'INTERRUPTED' || syncStatus()?.state === 'SKIPPED') {
+          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="syncTaskId.set(''); syncStatus.set(null)" i18n>Close</button>
+        }
+      </div>
+    }
+    @if (syncError()) {
+      <div class="alert alert-danger mt-2" i18n>Could not start or monitor synchronization.</div>
+    }
+  </div>
+  <div class="mb-3">
+    <button type="button" class="btn btn-outline-secondary" [disabled]="storagePlanLoading()" (click)="analyzeStorage()" i18n>Analyze storage</button>
+    @if (storagePlanLoading()) {
+      <span class="ms-2" role="status" i18n>Analyzing files...</span>
+    }
+    @if (storagePlanError()) {
+      <div class="alert alert-danger mt-2" i18n>Storage analysis failed.</div>
+    }
+    @if (storagePlan()) {
+      <div class="table-responsive mt-2" style="max-height: 24rem">
+        <table class="table table-sm">
+          <thead>
+            <tr>
+              <th i18n>Document</th>
+              <th i18n>File type</th>
+              <th i18n>Current path</th>
+              <th i18n>Target path</th>
+              <th i18n>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (entry of storagePlan(); track $index) {
+              <tr>
+                <td>{{ entry.document_id }}</td>
+                <td>
+                  @if (entry.archive) {
+                    <ng-container i18n>Archive</ng-container>
+                  } @else {
+                    <ng-container i18n>Original</ng-container>
+                  }
+                </td>
+                <td>{{ entry.source }}</td>
+                <td>{{ entry.target }}</td>
+                <td>{{ entry.status }}</td>
+              </tr>
+            } @empty {
+              <tr><td colspan="5" i18n>No files to analyze</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <button type="button" class="btn btn-sm btn-outline-secondary" (click)="storagePlan.set(null)" i18n>Close analysis</button>
+    }
+  </div>
+}
+<div class="mb-3">
+  <button type="button" class="btn btn-outline-secondary" (click)="treeMode.set(!treeMode())">
+    @if (treeMode()) {
+      <ng-container i18n>Table view</ng-container>
+    } @else {
+      <ng-container i18n>Folder tree</ng-container>
+    }
+  </button>
+</div>
+@if (treeMode()) {
+  @if (draggedFolder()) {
+    <div class="border rounded p-2 mb-2" [class.border-primary]="canMoveFolder(null)" (dragover)="allowFolderDrop($event, null)" (drop)="dropFolder($event, null)" i18n>Drop here to move to root</div>
+  }
+  <div class="list-group mb-3">
+    @for (folder of visibleFolders(); track folder.id) {
+      <div class="list-group-item d-flex align-items-center gap-2" [style.padding-left.rem]="1 + getRowDepth(folder) * 1.5" [attr.draggable]="userCanEdit(folder)" (dragstart)="startFolderDrag($event, folder)" (dragend)="draggedFolder.set(null)" (dragover)="allowFolderDrop($event, folder.id)" (drop)="dropFolder($event, folder.id)">
+        <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="!hasChildren(folder)" [attr.aria-expanded]="!collapsedFolders().has(folder.id)" aria-label="Toggle folder" i18n-aria-label (click)="toggleFolder(folder.id)">
+          <pngx-bs-icon [name]="collapsedFolders().has(folder.id) ? 'chevron-right' : 'chevron-down'"></pngx-bs-icon>
+        </button>
+        <pngx-bs-icon name="folder"></pngx-bs-icon>
+        <button type="button" class="btn btn-link text-start" [disabled]="!userCanEdit(folder)" (click)="openEditDialog(folder)">{{folder.name}}</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" *pngxIfPermissions="{ action: PermissionAction.Add, type: permissionType }" (click)="openCreateDialog({ parent: folder.id })" i18n-title title="Create subfolder">
+          <pngx-bs-icon name="folder-plus"></pngx-bs-icon>
+          <span class="visually-hidden" i18n>Create subfolder</span>
+        </button>
+        <a class="ms-auto" *pngxIfPermissions="{ action: PermissionAction.View, type: PermissionType.Document }" [routerLink]="getDocumentFilterUrl(folder)">{{getDocumentCount(folder)}}</a>
+      </div>
+    }
+  </div>
+} @else {
+<div class="row mb-3">
+  <div class="col mb-2 mb-xl-0">
+    <div class="form-inline d-flex align-items-center">
+      <label class="me-2 mb-0" for="managementNameFilter" i18n>Filter by:</label>
+      <input id="managementNameFilter" class="form-control form-control-sm flex-fill w-auto" type="text" autofocus [(ngModel)]="nameFilter" (keyup)="onNameFilterKeyUp($event)" placeholder="Name" i18n-placeholder>
+    </div>
+  </div>
+
+  <div class="col-auto mb-2 mb-xl-0">
+    <div class="form-inline d-flex align-items-center">
+      <div class="input-group input-group-sm w-auto d-none d-md-flex">
+        <label class="input-group-text bg-transparent border-0" for="managementPageSize" i18n>Show:</label>
+      </div>
+      <div class="input-group input-group-sm w-auto">
+        <select id="managementPageSize" class="form-select form-select-sm small" [(ngModel)]="pageSize">
+          <option [ngValue]="25">25</option>
+          <option [ngValue]="50">50</option>
+          <option [ngValue]="100">100</option>
+        </select>
+        <span class="input-group-text text-muted d-none d-md-flex" i18n>per page</span>
+      </div>
+      @if (collectionSize() > pageSize) {
+        <ngb-pagination [pageSize]="pageSize" [collectionSize]="collectionSize()" [page]="page()" [maxSize]="5" (pageChange)="page.set($event); reloadData()" class="ms-3" size="sm" aria-label="Pagination"></ngb-pagination>
+      }
+    </div>
+  </div>
+
+</div>
+
+<div class="card border table-responsive mb-3">
+  <table class="table table-striped align-middle shadow-sm mb-0">
+    <thead>
+      <tr>
+        <th>
+          <div class="form-check m-0 ms-2 me-n2">
+            <input type="checkbox" class="form-check-input" id="all-objects" [ngModel]="togggleAll()" [disabled]="data().length === 0" (change)="$event.target.checked ? selectPage() : clearSelection(); $event.stopPropagation();">
+            <label class="form-check-label" for="all-objects"></label>
+          </div>
+        </th>
+        <th class="fw-normal" pngxSortable="name" [currentSortField]="sortField()" [currentSortReverse]="sortReverse()" (sort)="onSort($event)" i18n>Name</th>
+        <th class="fw-normal d-none d-sm-table-cell" pngxSortable="matching_algorithm" [currentSortField]="sortField()" [currentSortReverse]="sortReverse()" (sort)="onSort($event)" i18n>Matching</th>
+        <th class="fw-normal" pngxSortable="document_count" [currentSortField]="sortField()" [currentSortReverse]="sortReverse()" (sort)="onSort($event)" i18n>Document count</th>
+        @for (column of extraColumns; track column) {
+          <th class="fw-normal" [ngClass]="{ 'd-none d-sm-table-cell' : column.hideOnMobile }" pngxSortable="{{column.key}}" [currentSortField]="sortField()" [currentSortReverse]="sortReverse()" (sort)="onSort($event)">{{column.name}}</th>
+        }
+        <th class="fw-normal" i18n>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      @if (loading() && data().length === 0) {
+        <tr>
+          <td colspan="5">
+            <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+            <ng-container i18n>Loading...</ng-container>
+          </td>
+        </tr>
+      }
+      @for (object of data(); track object) {
+        <ng-container [ngTemplateOutlet]="objectRow" [ngTemplateOutletContext]="{ object: object, depth: getRowDepth(object) }"></ng-container>
+      }
+    </tbody>
+  </table>
+</div>
+
+@if (!loading() || data().length > 0) {
+  <div class="d-flex mb-2">
+    @if (displayCollectionSize() > 0) {
+      <div>
+        <ng-container i18n>{displayCollectionSize(), plural, =1 {One {{typeName}}} other {{{displayCollectionSize() || 0}} total {{typeNamePlural}}}}</ng-container>
+        @if (hasSelection) {
+          &nbsp;({{selectedCount}} selected)
+        }
+      </div>
+    }
+    @if (collectionSize() > pageSize) {
+      <ngb-pagination class="ms-auto" [pageSize]="pageSize" [collectionSize]="collectionSize()" [page]="page()" [maxSize]="5" (pageChange)="page.set($event); reloadData()" size="sm" aria-label="Pagination"></ngb-pagination>
+    }
+  </div>
+}
+
+<ng-template #objectRow let-object="object" let-depth="depth">
+  <tr (click)="toggleSelected(object); $event.stopPropagation();" class="data-row fade" [class.show]="show()">
+    <td>
+      <div class="form-check m-0 ms-2 me-n2">
+        <input type="checkbox" class="form-check-input" id="{{typeName}}{{object.id}}" [checked]="selectedObjects.has(object.id)" (click)="toggleSelected(object); $event.stopPropagation();">
+        <label class="form-check-label" for="{{typeName}}{{object.id}}"></label>
+      </div>
+    </td>
+    <td class="name-cell" style="--depth: {{depth}}">
+      @if (depth > 0) {
+        <div class="indicator"></div>
+      }
+      <button class="btn btn-link ms-0 ps-0 text-start" style="user-select: text;" [disabled]="!userCanEdit(object)" (click)="userCanEdit(object) ? openEditDialog(object) : null; $event.stopPropagation()">{{ object.name }}</button>
+    </td>
+    <td class="d-none d-sm-table-cell">{{ getMatching(object) }}</td>
+    <td>{{ getDocumentCount(object) }}</td>
+    @for (column of extraColumns; track column) {
+      <td [ngClass]="{ 'd-none d-sm-table-cell' : column.hideOnMobile }">
+        @if (column.badgeFn) {
+          <span
+            class="badge"
+            [style.color]="column.badgeFn.call(null, object)?.textColor"
+            [style.backgroundColor]="column.badgeFn.call(null, object)?.backgroundColor"
+          >
+            {{ column.badgeFn.call(null, object)?.text }}
+          </span>
+        } @else if (column.monospace) {
+          <span class="font-monospace">{{ column.valueFn.call(null, object) }}</span>
+        } @else {
+          {{ column.valueFn.call(null, object) }}
+        }
+      </td>
+    }
+    <td>
+      <div class="btn-toolbar gap-2">
+        <div class="btn-group d-block d-sm-none">
+          <div ngbDropdown container="body" class="d-inline-block">
+            <button type="button" class="btn btn-link" id="actionsMenuMobile" (click)="$event.stopPropagation()" ngbDropdownToggle aria-label="Actions" i18n-aria-label>
+              <pngx-bs-icon name="three-dots-vertical"></pngx-bs-icon>
+            </button>
+            <div ngbDropdownMenu aria-labelledby="actionsMenuMobile">
+              <button (click)="openEditDialog(object)" *pngxIfPermissions="{ action: PermissionAction.Change, type: permissionType }" ngbDropdownItem i18n>Edit</button>
+              <button class="text-danger" (click)="openDeleteDialog(object)" *pngxIfPermissions="{ action: PermissionAction.Delete, type: permissionType }" ngbDropdownItem i18n>Delete</button>
+              @if (getDocumentCount(object) > 0) {
+                  <a
+                    *pngxIfPermissions="{ action: PermissionAction.View, type: PermissionType.Document }"
+                    ngbDropdownItem
+                    [routerLink]="getDocumentFilterUrl(object)"
+                    (click)="$event?.stopPropagation()"
+                    i18n
+                    >Filter Documents ({{ getDocumentCount(object) }})</a
+                  >
+              }
+            </div>
+          </div>
+        </div>
+        <div class="btn-group d-none d-sm-inline-block">
+          <button class="btn btn-sm btn-outline-secondary" (click)="openEditDialog(object); $event.stopPropagation();" *pngxIfPermissions="{ action: PermissionAction.Change, type: permissionType }" [disabled]="!userCanEdit(object)">
+            <pngx-bs-icon width="1em" height="1em" name="pencil" class="me-1"></pngx-bs-icon><ng-container i18n>Edit</ng-container>
+          </button>
+          <button class="btn btn-sm btn-outline-danger" (click)="openDeleteDialog(object); $event.stopPropagation();" *pngxIfPermissions="{ action: PermissionAction.Delete, type: permissionType }" [disabled]="!userCanDelete(object)">
+            <pngx-bs-icon width="1em" height="1em" name="trash" class="me-1"></pngx-bs-icon><ng-container i18n>Delete</ng-container>
+          </button>
+        </div>
+        @if (getDocumentCount(object) > 0) {
+          <div class="btn-group d-none d-sm-inline-block">
+            <a
+              class="btn btn-sm btn-outline-secondary"
+              *pngxIfPermissions="{ action: PermissionAction.View, type: PermissionType.Document }"
+              [routerLink]="getDocumentFilterUrl(object)"
+              (click)="$event?.stopPropagation()"
+            >
+              <pngx-bs-icon width="1em" height="1em" name="filter" class="me-1"></pngx-bs-icon><ng-container i18n>Documents</ng-container
+              ><span class="badge bg-light text-secondary ms-2">{{ getDocumentCount(object) }}</span>
+            </a>
+          </div>
+        }
+      </div>
+    </td>
+  </tr>
+
+  @if (object.children && object.children.length > 0) {
+    @for (child of object.children; track child) {
+      <ng-container [ngTemplateOutlet]="objectRow" [ngTemplateOutletContext]="{ object: getOriginalObject(child), depth: depth + 1 }"></ng-container>
+    }
+  }
+</ng-template>
+
+}

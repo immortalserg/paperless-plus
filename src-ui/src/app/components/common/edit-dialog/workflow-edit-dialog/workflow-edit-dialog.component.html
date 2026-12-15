@@ -463,6 +463,76 @@
           </div>
         </div>
       }
+      @case (WorkflowActionType.ExtractMetadata) {
+        <p class="text-muted small" i18n>Extract values from OCR text using regular expressions. The first capture group supplies the value.</p>
+        <pngx-input-switch i18n-title title="Overwrite existing values" formControlName="metadata_overwrite_existing"></pngx-input-switch>
+        <div formArrayName="metadata_rules">
+          @for (rule of metadataRules(formGroup).controls; track rule; let ruleIndex = $index) {
+            <div class="border rounded p-3 mb-3" [formGroupName]="ruleIndex">
+              <pngx-input-text i18n-title title="Rule label" formControlName="label"></pngx-input-text>
+              <pngx-input-text i18n-title title="Regular expression" formControlName="pattern"></pngx-input-text>
+              <label class="form-label" i18n>Target</label>
+              <select class="form-select mb-2" formControlName="target">
+                <option value="custom_field" i18n>Custom field</option>
+                <option value="title" i18n>Document title</option>
+                <option value="correspondent" i18n>Correspondent</option>
+              </select>
+              @if (rule.get('target').value === 'custom_field') {
+                <pngx-input-select i18n-title title="Custom field" [items]="customFields()" formControlName="field_id"></pngx-input-select>
+              }
+              <label class="form-label" i18n>Transform</label>
+              <select class="form-select mb-2" formControlName="transform">
+                <option value="text" i18n>Text</option>
+                <option value="uppercase" i18n>Uppercase</option>
+                <option value="lowercase" i18n>Lowercase</option>
+                <option value="compact" i18n>Remove whitespace</option>
+                <option value="decimal" i18n>Decimal</option>
+                <option value="monetary" i18n>Monetary</option>
+              </select>
+              @if (rule.get('transform').value === 'monetary') {
+                <pngx-input-text i18n-title title="Currency code" formControlName="currency"></pngx-input-text>
+              }
+              <pngx-input-text i18n-title title="Prefix" formControlName="prefix"></pngx-input-text>
+              <pngx-input-switch i18n-title title="Required" formControlName="required"></pngx-input-switch>
+              <pngx-input-switch i18n-title title="Enabled" formControlName="enabled"></pngx-input-switch>
+              <button type="button" class="btn btn-outline-danger btn-sm" (click)="removeMetadataRule(formGroup, ruleIndex)" i18n>Remove rule</button>
+            </div>
+          }
+        </div>
+        <button type="button" class="btn btn-outline-primary btn-sm" (click)="addMetadataRule(formGroup)" i18n>Add rule</button>
+        <details class="mt-3">
+          <summary i18n>Import or export rules (JSON)</summary>
+          <p class="small text-muted mt-2" i18n>Import appends rules. Select the destination custom fields again after importing because field IDs may differ between servers.</p>
+          <textarea class="form-control mb-2" rows="6" [(ngModel)]="metadataTransferText" [ngModelOptions]="{standalone: true}" aria-label="Metadata rules JSON" i18n-aria-label></textarea>
+          <button type="button" class="btn btn-outline-secondary btn-sm me-2" (click)="exportMetadataRules(formGroup)" i18n>Export JSON</button>
+          <button type="button" class="btn btn-outline-primary btn-sm" (click)="importMetadataRules(formGroup)" i18n>Import JSON</button>
+          @if (metadataTransferError) {
+            <p class="text-danger mt-2">{{ metadataTransferError }}</p>
+          }
+        </details>
+        <div class="mt-3">
+          <label class="form-label" i18n>Preview using sample OCR text</label>
+          <textarea class="form-control mb-2" rows="5" maxlength="150000" [(ngModel)]="metadataPreviewText" [ngModelOptions]="{standalone: true}"></textarea>
+          <button type="button" class="btn btn-outline-secondary btn-sm" [disabled]="metadataPreviewLoading" (click)="previewMetadata(formGroup)" i18n>Test rules</button>
+          @if (metadataPreviewError) {
+            <p class="text-danger mt-2">{{ metadataPreviewError }}</p>
+          }
+          @if (metadataPreviewResult; as result) {
+            @if (result.matched) {
+              <table class="table table-sm mt-2">
+                <thead><tr><th i18n>Rule</th><th i18n>Value</th></tr></thead>
+                <tbody>
+                  @for (mapping of result.mappings; track $index) {
+                    <tr><td>{{ mapping.rule }}</td><td>{{ mapping.value }}</td></tr>
+                  }
+                </tbody>
+              </table>
+            } @else {
+              <p class="text-muted mt-2" i18n>No matching rules or a required rule did not match.</p>
+            }
+          }
+        </div>
+      }
       @case (WorkflowActionType.ApplyAiSuggestions) {
         <div class="row">
           <div class="col">

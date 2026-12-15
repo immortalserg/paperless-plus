@@ -19,6 +19,8 @@ from django.db import models
 from django.db import transaction
 from django.db.models.signals import post_save
 from django.utils import timezone
+from filelock import FileLock
+from filelock import Timeout
 
 from documents import sanity_checker
 from documents.barcodes import BarcodePlugin
@@ -43,7 +45,9 @@ from documents.data_models import StoredBarcode
 from documents.double_sided import CollatePlugin
 from documents.file_handling import create_source_path_directory
 from documents.file_handling import delete_empty_directories
+from documents.file_handling import generate_filename
 from documents.file_handling import generate_unique_filename
+from documents.file_moves import move_files_for_document
 from documents.matching import prefilter_documents_by_workflowtrigger
 from documents.media_lock import media_lock
 from documents.models import Correspondent
@@ -55,6 +59,8 @@ from documents.models import PaperlessTask
 from documents.models import ShareLink
 from documents.models import ShareLinkBundle
 from documents.models import StoragePath
+from documents.models import StorageSyncEntry
+from documents.models import StorageSyncRun
 from documents.models import Tag
 from documents.models import Workflow
 from documents.models import WorkflowRun
@@ -85,6 +91,139 @@ from paperless_ai.exceptions import LLMTimeoutError
 if settings.AUDIT_LOG_ENABLED:
     from auditlog.models import LogEntry
 logger = logging.getLogger("paperless.tasks")
+
+
+@shared_task(bind=True)
+def synchronize_storage(self, retry_task_id: str | None = None) -> dict[str, int]:
+    """Reconcile active document paths using the existing locked file mover."""
+    lock = FileLock(f"{settings.MEDIA_LOCK}.storage-sync")
+    try:
+        with lock.acquire(timeout=0):
+            # The exclusive lock proves no previous worker still owns this job.
+            interrupted = StorageSyncRun.objects.filter(
+                state="STARTED",
+            ).exclude(task_id=self.request.id)
+            StorageSyncEntry.objects.filter(
+                run__in=interrupted,
+                state="STARTED",
+            ).update(state="INTERRUPTED")
+            interrupted.update(state="INTERRUPTED", finished=timezone.now())
+            try:
+                return _synchronize_storage(self, retry_task_id)
+            except Exception:
+                StorageSyncEntry.objects.filter(
+                    run__task_id=self.request.id,
+                    state="STARTED",
+                ).update(state="INTERRUPTED")
+                StorageSyncRun.objects.filter(task_id=self.request.id).update(
+                    state="FAILURE",
+                    finished=timezone.now(),
+                )
+                raise
+    except Timeout:
+        StorageSyncRun.objects.filter(task_id=self.request.id).update(
+            state="SKIPPED",
+            finished=timezone.now(),
+        )
+        return {"processed": 0, "skipped": 0, "errors": 0, "already_running": 1}
+
+
+def _synchronize_storage(task, retry_task_id: str | None = None) -> dict[str, int]:
+    documents = Document.objects.filter(root_document__isnull=True)
+    if retry_task_id is not None:
+        documents = documents.filter(
+            pk__in=StorageSyncEntry.objects.filter(
+                run__task_id=retry_task_id,
+                state__in=["ERROR", "INTERRUPTED"],
+            ).values("document_id"),
+        )
+    ids = list(
+        documents.exclude(filename__isnull=True)
+        .exclude(filename="")
+        .order_by("pk")
+        .values_list("pk", flat=True),
+    )
+    run, _ = StorageSyncRun.objects.get_or_create(task_id=task.request.id)
+    run.state = "STARTED"
+    run.total = len(ids)
+    run.save(update_fields=["state", "total"])
+    processed = 0
+    skipped = 0
+    errors = 0
+    for pk in ids:
+        entry, _ = StorageSyncEntry.objects.update_or_create(
+            run=run,
+            document_id=pk,
+            defaults={"before": _storage_snapshot(pk), "state": "STARTED"},
+        )
+        entry_state = "ERROR"
+        try:
+            if move_files_for_document(pk) is None:
+                skipped += 1
+                entry_state = "SKIPPED"
+            elif _storage_files_verified(pk):
+                processed += 1
+                entry_state = "VERIFIED"
+            else:
+                errors += 1
+                logger.warning("Storage verification failed for document %s", pk)
+        except Exception:
+            logger.exception("Storage synchronization failed for document %s", pk)
+            errors += 1
+        entry.after = _storage_snapshot(pk)
+        entry.state = entry_state
+        entry.save(update_fields=["after", "state"])
+        StorageSyncRun.objects.filter(pk=run.pk).update(
+            processed=processed,
+            skipped=skipped,
+            errors=errors,
+        )
+        task.update_state(
+            state="PROGRESS",
+            meta={
+                "current": processed + skipped + errors,
+                "total": len(ids),
+            },
+        )
+    StorageSyncRun.objects.filter(pk=run.pk).update(
+        state="SUCCESS",
+        finished=timezone.now(),
+    )
+    return {"processed": processed, "skipped": skipped, "errors": errors}
+
+
+def _storage_snapshot(pk: int) -> dict:
+    return {
+        str(document.pk): {
+            "filename": document.filename,
+            "archive_filename": document.archive_filename,
+        }
+        for document in Document.objects.filter(
+            models.Q(pk=pk) | models.Q(root_document_id=pk),
+        )
+    }
+
+
+def _storage_files_verified(pk: int) -> bool:
+    """Check persisted paths and file presence for the root and its versions."""
+    with media_lock(timeout=300):
+        documents = Document.objects.filter(
+            models.Q(pk=pk) | models.Q(root_document_id=pk),
+        )
+        if not documents.filter(pk=pk).exists():
+            return False
+        for document in documents:
+            if not document.source_path.is_file():
+                return False
+            if Path(document.filename).parent != generate_filename(document).parent:
+                return False
+            if document.has_archive_version:
+                if not document.archive_path.is_file():
+                    return False
+                expected = generate_filename(document, archive_filename=True)
+                if Path(document.archive_filename).parent != expected.parent:
+                    return False
+    return True
 
 
 @shared_task

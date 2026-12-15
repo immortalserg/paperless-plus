@@ -2583,6 +2583,7 @@ class StoragePathSerializer(MatchingModelSerializer, OwnedObjectSerializer):
             "slug",
             "name",
             "path",
+            "parent",
             "match",
             "matching_algorithm",
             "is_insensitive",
@@ -2592,6 +2593,38 @@ class StoragePathSerializer(MatchingModelSerializer, OwnedObjectSerializer):
             "user_can_change",
             "set_permissions",
         )
+
+    def validate(self, attrs):
+        attrs = super().validate(attrs)
+        if "parent" not in attrs:
+            return attrs
+
+        parent = attrs["parent"]
+        if parent is None:
+            return attrs
+
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        visible = restrict_queryset_to_visible(
+            StoragePath.objects.filter(pk=parent.pk),
+            user,
+            "view_storagepath",
+        )
+        if not visible.exists():
+            raise serializers.ValidationError(
+                {"parent": _("Invalid parent storage path.")},
+            )
+
+        seen = {self.instance.pk} if self.instance else set()
+        while parent is not None:
+            if parent.pk in seen:
+                raise serializers.ValidationError(
+                    {"parent": _("Storage path hierarchy contains a cycle.")},
+                )
+            seen.add(parent.pk)
+            parent = parent.parent
+
+        return attrs
 
     def validate_path(self, path: str):
         converted_path = convert_format_str_to_template_format(path)
@@ -2611,14 +2644,35 @@ class StoragePathSerializer(MatchingModelSerializer, OwnedObjectSerializer):
         When a storage path is updated, see if documents
         using it require a rename/move
         """
-        doc_ids = [doc.id for doc in instance.documents.all()]
-        if doc_ids:
-            bulk_edit.bulk_update_documents.apply_async(
-                kwargs={"document_ids": doc_ids},
-                headers={"trigger_source": PaperlessTask.TriggerSource.SYSTEM},
-            )
+        with transaction.atomic():
+            updated = super().update(instance, validated_data)
+            path_ids = {updated.pk}
+            frontier = {updated.pk}
+            while frontier:
+                children = set(
+                    StoragePath.objects.filter(parent_id__in=frontier).values_list(
+                        "pk",
+                        flat=True,
+                    ),
+                )
+                frontier = children - path_ids
+                path_ids.update(frontier)
 
-        return super().update(instance, validated_data)
+            doc_ids = list(
+                Document.objects.filter(storage_path_id__in=path_ids).values_list(
+                    "pk",
+                    flat=True,
+                ),
+            )
+            if doc_ids:
+                transaction.on_commit(
+                    lambda: bulk_edit.bulk_update_documents.apply_async(
+                        kwargs={"document_ids": doc_ids},
+                        headers={"trigger_source": PaperlessTask.TriggerSource.SYSTEM},
+                    ),
+                )
+
+        return updated
 
 
 class UiSettingsViewSerializer(serializers.ModelSerializer[UiSettings]):
@@ -3329,12 +3383,29 @@ class WorkflowActionSerializer(serializers.ModelSerializer[WorkflowAction]):
             "email",
             "webhook",
             "passwords",
+            "metadata_rules",
+            "metadata_overwrite_existing",
             "ai_suggestion_fields",
             "ai_create_missing",
             "ai_overwrite_existing",
         ]
 
+    def validate_metadata_rules(self, value):
+        from paperless_plus.metadata.rules import validate_rules
+
+        try:
+            return validate_rules(value)
+        except (ValueError, TypeError) as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+
     def validate(self, attrs):
+        if attrs.get("type") == WorkflowAction.WorkflowActionType.EXTRACT_METADATA:
+            rules = attrs.get("metadata_rules", [])
+            if not any(rule["enabled"] for rule in rules):
+                raise serializers.ValidationError(
+                    {"metadata_rules": "At least one enabled rule is required"},
+                )
+
         if "assign_title" in attrs and attrs["assign_title"] is not None:
             if len(attrs["assign_title"]) == 0:
                 # Empty strings treated as None to avoid unexpected behavior
@@ -3470,6 +3541,24 @@ class WorkflowSerializer(serializers.ModelSerializer[Workflow]):
                 self.instance.triggers.exclude(
                     type=WorkflowTrigger.WorkflowTriggerType.CONSUMPTION,
                 ).exists()
+            )
+
+        if "actions" in attrs:
+            has_metadata_action = any(
+                action.get("type") == WorkflowAction.WorkflowActionType.EXTRACT_METADATA
+                for action in attrs["actions"]
+            )
+        else:
+            has_metadata_action = self.instance is not None and (
+                self.instance.actions.filter(
+                    type=WorkflowAction.WorkflowActionType.EXTRACT_METADATA,
+                ).exists()
+            )
+
+        if has_metadata_action and not has_non_consumption_trigger:
+            raise serializers.ValidationError(
+                "Extract metadata actions require a trigger other than "
+                "consumption started",
             )
 
         # Remote OCR can only work with consumption triggers

@@ -60,6 +60,8 @@ export class StoragePathEditDialogComponent
   extends EditDialogComponent<StoragePath>
   implements OnDestroy
 {
+  readonly storagePaths = signal<StoragePath[]>([])
+
   private documentsService = inject(DocumentService)
 
   public documentsInput$ = new Subject<string>()
@@ -76,6 +78,9 @@ export class StoragePathEditDialogComponent
     this.userService = inject(UserService)
     this.settingsService = inject(SettingsService)
     this.initPathObservables()
+    this.service.listAll().subscribe((result) => {
+      this.storagePaths.set(result.results)
+    })
   }
 
   getCreateTitle() {
@@ -90,6 +95,7 @@ export class StoragePathEditDialogComponent
     return new FormGroup({
       name: new FormControl(''),
       path: new FormControl(''),
+      parent: new FormControl(null),
       matching_algorithm: new FormControl(DEFAULT_MATCHING_ALGORITHM),
       match: new FormControl(''),
       is_insensitive: new FormControl(true),

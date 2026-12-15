@@ -1,7 +1,18 @@
 import { Injectable } from '@angular/core'
 import { tap } from 'rxjs'
 import { Workflow } from 'src/app/data/workflow'
+import { MetadataRule } from 'src/app/data/workflow-action'
 import { AbstractPaperlessService } from './abstract-paperless-service'
+
+export interface MetadataPreview {
+  matched: boolean
+  mappings: {
+    rule: string
+    target: string
+    field_id: number
+    value: string
+  }[]
+}
 
 @Injectable({
   providedIn: 'root',
@@ -10,6 +21,13 @@ export class WorkflowService extends AbstractPaperlessService<Workflow> {
   constructor() {
     super()
     this.resourceName = 'workflows'
+  }
+
+  previewMetadata(content: string, rules: MetadataRule[]) {
+    return this.http.post<MetadataPreview>(
+      this.getResourceUrl(null, 'metadata-preview'),
+      { content, rules }
+    )
   }
 
   public reload() {

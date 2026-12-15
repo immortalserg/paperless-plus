@@ -9,6 +9,7 @@ native OS notifications and polling fallback.
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from threading import Event
@@ -20,6 +21,7 @@ from django import db
 from django.conf import settings
 from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
+from pathvalidate import sanitize_filename
 from watchfiles import Change
 from watchfiles import DefaultFilter
 from watchfiles import watch
@@ -28,6 +30,7 @@ from documents.data_models import ConsumableDocument
 from documents.data_models import DocumentMetadataOverrides
 from documents.data_models import DocumentSource
 from documents.models import PaperlessTask
+from documents.models import StoragePath
 from documents.models import Tag
 from documents.parsers import get_supported_file_extensions
 from documents.tasks import consume_file
@@ -365,6 +368,75 @@ def _tags_from_path(filepath: Path, consumption_dir: Path) -> list[int]:
     return list(tag_ids)
 
 
+def _hierarchical_tags_from_path(parts: tuple[str, ...]) -> list[int]:
+    """Resolve existing global tags by their complete hierarchy."""
+    if not parts:
+        raise ValueError("A tag folder is required.")
+    db.close_old_connections()
+    parent_id = None
+    ids = []
+    for part in parts:
+        matches = [
+            tag.pk
+            for tag in Tag.objects.filter(
+                tn_parent_id=parent_id,
+                owner__isnull=True,
+            )
+            if sanitize_filename(tag.name, replacement_text="-").casefold()
+            == part.casefold()
+        ]
+        if len(matches) != 1:
+            raise ValueError("Unknown or ambiguous tag folder.")
+        parent_id = matches[0]
+        ids.append(parent_id)
+    return ids
+
+
+def _safe_consume_path(filepath: Path, consumption_dir: Path) -> bool:
+    """Reject symlink components before resolving a watched path."""
+    try:
+        relative = filepath.relative_to(consumption_dir)
+        current = consumption_dir
+        for part in relative.parts:
+            if part == "..":
+                return False
+            current = current / part
+            if current.is_symlink():
+                return False
+        return filepath.resolve().is_relative_to(consumption_dir.resolve())
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
+def _storage_from_path(filepath: Path, consumption_dir: Path) -> int | None:
+    """Resolve an existing global storage hierarchy without creating folders."""
+    relative = filepath.relative_to(consumption_dir)
+    if filepath.resolve() != filepath or not filepath.resolve().is_relative_to(
+        consumption_dir.resolve(),
+    ):
+        raise ValueError("Unsafe consumption path.")
+    parts = relative.parent.parts
+    if not parts or parts == ("unfiled",):
+        return None
+
+    db.close_old_connections()
+    parent_id = None
+    for part in parts:
+        matches = [
+            folder.pk
+            for folder in StoragePath.objects.filter(
+                parent_id=parent_id,
+                owner__isnull=True,
+            )
+            if sanitize_filename(folder.name, replacement_text="-").casefold()
+            == part.casefold()
+        ]
+        if len(matches) != 1:
+            raise ValueError("Unknown or ambiguous consumption folder.")
+        parent_id = matches[0]
+    return parent_id
+
+
 def _consume_file(
     filepath: Path,
     consumption_dir: Path,
@@ -384,6 +456,9 @@ def _consume_file(
         Callers must not record the file as queued on failure, or the rescan
         will never retry it.
     """
+    if not _safe_consume_path(filepath, consumption_dir):
+        return False
+
     # Verify file still exists and is accessible
     try:
         if not filepath.is_file():
@@ -393,9 +468,35 @@ def _consume_file(
         logger.warning(f"Not consuming {filepath}: {e}")
         return False
 
-    # Get tags from path if configured
+    storage_path_id = None
     tag_ids: list[int] | None = None
-    if subdirs_as_tags:
+    parts = filepath.relative_to(consumption_dir).parent.parts
+    tag_route = bool(parts and parts[0].casefold() == "by-tags")
+    if tag_route:
+        if os.getenv("PAPERLESS_PLUS_CONSUME_TAG_PATHS", "false").lower() not in {
+            "1",
+            "true",
+            "yes",
+        }:
+            return False
+        try:
+            tag_ids = _hierarchical_tags_from_path(parts[1:])
+        except (ValueError, OSError):
+            logger.warning("Cannot resolve tag folder for %s", filepath)
+            return False
+    elif os.getenv("PAPERLESS_PLUS_CONSUME_STORAGE_PATHS", "false").lower() in {
+        "1",
+        "true",
+        "yes",
+    }:
+        try:
+            storage_path_id = _storage_from_path(filepath, consumption_dir)
+        except (ValueError, OSError):
+            logger.warning("Cannot resolve storage folder for %s", filepath)
+            return False
+
+    # Get tags from path if configured
+    if subdirs_as_tags and not tag_route:
         try:
             tag_ids = _tags_from_path(filepath, consumption_dir)
         except Exception:
@@ -410,7 +511,10 @@ def _consume_file(
                     source=DocumentSource.ConsumeFolder,
                     original_file=filepath,
                 ),
-                "overrides": DocumentMetadataOverrides(tag_ids=tag_ids),
+                "overrides": DocumentMetadataOverrides(
+                    tag_ids=tag_ids,
+                    storage_path_id=storage_path_id,
+                ),
             },
             headers={"trigger_source": PaperlessTask.TriggerSource.FOLDER_CONSUME},
         )
@@ -548,6 +652,8 @@ class Command(BaseCommand):
         queued: dict[Path, QueuedFile] = {}
 
         for filepath in directory.glob(glob_pattern):
+            if not _safe_consume_path(filepath, directory):
+                continue
             # Use filter to check if file should be processed
             if not filepath.is_file():
                 continue
@@ -589,6 +695,8 @@ class Command(BaseCommand):
         glob_pattern = "**/*" if recursive else "*"
 
         for filepath in directory.glob(glob_pattern):
+            if not _safe_consume_path(filepath, directory):
+                continue
             if not filepath.is_file():
                 continue
 
@@ -693,7 +801,10 @@ class Command(BaseCommand):
                 ):
                     # Process each change
                     for change_type, path in changes:
-                        path = Path(path).resolve()
+                        path = Path(path)
+                        if not _safe_consume_path(path, directory):
+                            continue
+                        path = path.resolve()
                         if change_type == Change.deleted:
                             # Consumed (or otherwise removed); a later file
                             # reusing this name must not be skipped as
@@ -722,6 +833,8 @@ class Command(BaseCommand):
                         # rescan does not re-queue them while the consume task
                         # has yet to remove them from disk, but does retry a
                         # failed publish instead of stranding it
+                        if not _safe_consume_path(stable_path, directory):
+                            continue
                         fingerprint = QueuedFile.capture(stable_path)
                         if fingerprint is not None and _consume_file(
                             filepath=stable_path,

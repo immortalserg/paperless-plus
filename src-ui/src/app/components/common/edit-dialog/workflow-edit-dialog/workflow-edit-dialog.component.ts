@@ -31,6 +31,7 @@ import { SETTINGS_KEYS } from 'src/app/data/ui-settings'
 import { Workflow } from 'src/app/data/workflow'
 import {
   AISuggestionField,
+  MetadataRule,
   WorkflowAction,
   WorkflowActionType,
 } from 'src/app/data/workflow-action'
@@ -46,7 +47,10 @@ import { DocumentTypeService } from 'src/app/services/rest/document-type.service
 import { MailRuleService } from 'src/app/services/rest/mail-rule.service'
 import { StoragePathService } from 'src/app/services/rest/storage-path.service'
 import { UserService } from 'src/app/services/rest/user.service'
-import { WorkflowService } from 'src/app/services/rest/workflow.service'
+import {
+  MetadataPreview,
+  WorkflowService,
+} from 'src/app/services/rest/workflow.service'
 import { SettingsService } from 'src/app/services/settings.service'
 import { ToastService } from 'src/app/services/toast.service'
 import { CustomFieldQueryExpression } from 'src/app/utils/custom-field-query-element'
@@ -161,6 +165,10 @@ export const WORKFLOW_ACTION_OPTIONS = [
   {
     id: WorkflowActionType.ApplyAiSuggestions,
     name: $localize`Apply AI suggestions`,
+  },
+  {
+    id: WorkflowActionType.ExtractMetadata,
+    name: $localize`Extract metadata`,
   },
 ]
 
@@ -660,6 +668,20 @@ export class WorkflowEditDialogComponent
         formWorkflow.actions?.some(
           (action) => action.type === WorkflowActionType.ApplyAiSuggestions
         ))
+    if (
+      formWorkflow?.triggers?.length &&
+      !formWorkflow.triggers.some(
+        (trigger) => trigger.type !== WorkflowTriggerType.Consumption
+      ) &&
+      !formWorkflow.actions?.some(
+        (action) => action.type === WorkflowActionType.ExtractMetadata
+      )
+    ) {
+      allowed = allowed.filter(
+        (a) => a.id !== WorkflowActionType.ExtractMetadata
+      )
+    }
+
     if (!aiSuggestionsUsable) {
       allowed = allowed.filter(
         (a) => a.id !== WorkflowActionType.ApplyAiSuggestions
@@ -1317,6 +1339,14 @@ export class WorkflowEditDialogComponent
         passwords: new FormControl(
           this.formatPasswords(action.passwords ?? [])
         ),
+        metadata_rules: new FormArray(
+          (action.metadata_rules ?? []).map((rule) =>
+            this.metadataRuleGroup(rule)
+          )
+        ),
+        metadata_overwrite_existing: new FormControl(
+          !!action.metadata_overwrite_existing
+        ),
         ai_suggestion_fields: new FormControl(
           action.ai_suggestion_fields ?? []
         ),
@@ -1325,6 +1355,113 @@ export class WorkflowEditDialogComponent
       }),
       { emitEvent }
     )
+  }
+
+  private metadataRuleGroup(rule: Partial<MetadataRule> = {}): FormGroup {
+    return new FormGroup({
+      name: new FormControl(
+        rule.name ?? `rule_${Date.now()}_${Math.random().toString(36).slice(2)}`
+      ),
+      label: new FormControl(rule.label ?? ''),
+      pattern: new FormControl(rule.pattern ?? ''),
+      target: new FormControl(rule.target ?? 'custom_field'),
+      field_id: new FormControl(rule.field_id ?? null),
+      transform: new FormControl(rule.transform ?? 'text'),
+      prefix: new FormControl(rule.prefix ?? ''),
+      currency: new FormControl(rule.currency ?? 'EUR'),
+      enabled: new FormControl(rule.enabled ?? true),
+      required: new FormControl(rule.required ?? false),
+    })
+  }
+
+  private readonly metadataPreviewService = inject(WorkflowService)
+  metadataPreviewText = ''
+  metadataPreviewResult: MetadataPreview = null
+  metadataPreviewError = ''
+  metadataPreviewLoading = false
+
+  previewMetadata(group: FormGroup) {
+    this.metadataPreviewLoading = true
+    this.metadataPreviewResult = null
+    this.metadataPreviewError = ''
+    this.metadataPreviewService
+      .previewMetadata(
+        this.metadataPreviewText,
+        this.metadataRules(group).value
+      )
+      .pipe(takeUntil(this.unsubscribeNotifier))
+      .subscribe({
+        next: (result) => {
+          this.metadataPreviewResult = result
+          this.metadataPreviewLoading = false
+        },
+        error: (error) => {
+          this.metadataPreviewError =
+            error.error?.detail ?? $localize`Metadata preview failed.`
+          this.metadataPreviewLoading = false
+        },
+      })
+  }
+
+  metadataTransferText = ''
+  metadataTransferError = ''
+
+  exportMetadataRules(group: FormGroup) {
+    this.metadataTransferError = ''
+    this.metadataTransferText = JSON.stringify(
+      this.metadataRules(group).value,
+      null,
+      2
+    )
+  }
+
+  importMetadataRules(group: FormGroup) {
+    this.metadataTransferError = ''
+    try {
+      const parsed = JSON.parse(this.metadataTransferText)
+      const rules = Array.isArray(parsed) ? parsed : parsed?.rules
+      const fields = this.metadataRules(group)
+      if (
+        !Array.isArray(rules) ||
+        rules.length === 0 ||
+        fields.length + rules.length > 100 ||
+        rules.some(
+          (rule) =>
+            !rule ||
+            typeof rule !== 'object' ||
+            typeof rule.pattern !== 'string' ||
+            !['custom_field', 'title', 'correspondent'].includes(rule.target)
+        )
+      ) {
+        throw new Error(
+          $localize`Invalid metadata rules or rule limit exceeded.`
+        )
+      }
+      const imported = rules.map((rule) =>
+        this.metadataRuleGroup({
+          ...rule,
+          name: undefined,
+          label: rule.label || rule.name || $localize`Imported rule`,
+          field_id: rule.target === 'custom_field' ? null : rule.field_id,
+        })
+      )
+      imported.forEach((rule) => fields.push(rule))
+      this.metadataPreviewResult = null
+    } catch (error) {
+      this.metadataTransferError = error.message
+    }
+  }
+
+  metadataRules(group: FormGroup): FormArray {
+    return group.get('metadata_rules') as FormArray
+  }
+
+  addMetadataRule(group: FormGroup) {
+    this.metadataRules(group).push(this.metadataRuleGroup())
+  }
+
+  removeMetadataRule(group: FormGroup, index: number) {
+    this.metadataRules(group).removeAt(index)
   }
 
   private formatPasswords(passwords: string[] = []): string {

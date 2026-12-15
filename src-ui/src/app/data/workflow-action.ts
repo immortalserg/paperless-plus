@@ -9,6 +9,7 @@ export enum WorkflowActionType {
   MoveToTrash = 6,
   RemoteOcr = 7,
   ApplyAiSuggestions = 8,
+  ExtractMetadata = 9,
 }
 
 // see src/documents/models.py AISuggestionField
@@ -45,6 +46,20 @@ export interface WorkflowActionWebhook extends ObjectWithId {
   headers?: object
 
   include_document?: boolean
+}
+
+export interface MetadataRule {
+  name: string
+  label: string
+  pattern: string
+  target: 'custom_field' | 'title' | 'correspondent'
+  field_id?: number
+  transform:
+    'text' | 'uppercase' | 'lowercase' | 'compact' | 'decimal' | 'monetary'
+  prefix?: string
+  currency?: string
+  enabled: boolean
+  required: boolean
 }
 
 export interface WorkflowAction extends ObjectWithId {
@@ -113,6 +128,10 @@ export interface WorkflowAction extends ObjectWithId {
   webhook?: WorkflowActionWebhook
 
   passwords?: string[]
+
+  metadata_rules?: MetadataRule[]
+
+  metadata_overwrite_existing?: boolean
 
   ai_suggestion_fields?: AISuggestionField[]
 

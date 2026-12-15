@@ -10,6 +10,20 @@
   <div class="modal-body">
 
     <pngx-input-text i18n-title title="Name" formControlName="name" [error]="error?.name" autocomplete="off"></pngx-input-text>
+    <div class="mb-3">
+      <label for="storage-parent" class="form-label" i18n>Parent folder</label>
+      <select id="storage-parent" class="form-select" formControlName="parent">
+        <option [ngValue]="null" i18n>No parent folder</option>
+        @for (folder of storagePaths(); track folder.id) {
+          @if (folder.id !== object?.id) {
+            <option [ngValue]="folder.id">{{folder.name}}</option>
+          }
+        }
+      </select>
+      @if (error?.parent) {
+        <div class="text-danger small">{{error.parent}}</div>
+      }
+    </div>
     <pngx-input-textarea i18n-title title="Path" formControlName="path" [error]="error?.path" hint="See <a target='_blank' href='https://docs.paperless-ngx.com/advanced_usage/#file-name-handling'>the documentation</a>." i18n-hint [monospace]="true"></pngx-input-textarea>
 
     <div ngbAccordion>

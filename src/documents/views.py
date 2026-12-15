@@ -13,6 +13,7 @@ from datetime import datetime
 from datetime import timedelta
 from http import HTTPStatus
 from inspect import signature
+from io import StringIO
 from itertools import islice
 from pathlib import Path
 from time import mktime
@@ -25,6 +26,7 @@ from typing import cast
 from unicodedata import normalize
 from urllib.parse import quote
 from urllib.parse import urlparse
+from uuid import uuid4
 
 import httpx
 import magic
@@ -33,6 +35,8 @@ from django.conf import settings
 from django.contrib.auth.models import Group
 from django.contrib.auth.models import User
 from django.core.cache import cache
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.db import connections
 from django.db.migrations.loader import MigrationLoader
 from django.db.migrations.recorder import MigrationRecorder
@@ -169,6 +173,8 @@ from documents.models import SavedView
 from documents.models import ShareLink
 from documents.models import ShareLinkBundle
 from documents.models import StoragePath
+from documents.models import StorageSyncEntry
+from documents.models import StorageSyncRun
 from documents.models import Tag
 from documents.models import UiSettings
 from documents.models import Workflow
@@ -252,6 +258,7 @@ from documents.tasks import consume_file
 from documents.tasks import empty_trash
 from documents.tasks import llmindex_index
 from documents.tasks import sanity_check
+from documents.tasks import synchronize_storage
 from documents.tasks import train_classifier
 from documents.tasks import update_document_parent_tags
 from documents.utils import get_boolean
@@ -4262,10 +4269,165 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
     ordering_fields = ("name", "path", "matching_algorithm", "match", "document_count")
 
     def get_permissions(self):
-        if self.action == "test":
+        if self.action in {
+            "storage_plan",
+            "storage_sync",
+            "storage_sync_status",
+            "storage_sync_history",
+            "storage_sync_entries",
+            "consume_tree",
+        }:
+            self.permission_classes = (IsAuthenticated,)
+        elif self.action == "test":
             # Test action does not require object level permissions
             self.permission_classes = (IsAuthenticated, ViewDocumentsPermissions)
         return super().get_permissions()
+
+    @action(methods=["get", "post"], detail=False, url_path="consume-tree")
+    def consume_tree(self, request):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        enabled = os.getenv(
+            "PAPERLESS_PLUS_CONSUME_STORAGE_PATHS", "false"
+        ).lower() in {
+            "1",
+            "true",
+            "yes",
+        }
+        apply = request.method == "POST"
+        if apply and (
+            not isinstance(request.data, dict)
+            or request.data.get("confirm") is not True
+        ):
+            raise ValidationError({"confirm": "Explicit confirmation is required."})
+        output = StringIO()
+        try:
+            call_command("document_consume_tree", apply=apply, stdout=output)
+        except (CommandError, OSError) as exc:
+            raise ValidationError({"consume_tree": str(exc)}) from exc
+        return Response(
+            {
+                "enabled": enabled,
+                "recursive": settings.CONSUMER_RECURSIVE,
+                "folders": output.getvalue().splitlines(),
+            },
+        )
+
+    @action(methods=["get"], detail=False, url_path="storage-plan")
+    def storage_plan(self, request):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        output = StringIO()
+        call_command("document_storage_plan", stdout=output)
+        response = HttpResponse(
+            output.getvalue(),
+            content_type="application/x-ndjson",
+        )
+        response["Cache-Control"] = "no-store"
+        return response
+
+    @action(methods=["post"], detail=False, url_path="storage-sync")
+    def storage_sync(self, request):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        if (
+            not isinstance(request.data, dict)
+            or request.data.get("confirm") is not True
+        ):
+            raise ValidationError({"confirm": "Explicit confirmation is required."})
+        retry_task_id = request.data.get("retry_task_id")
+        if retry_task_id is not None:
+            if not isinstance(retry_task_id, str) or len(retry_task_id) != 36:
+                raise ValidationError({"retry_task_id": "Invalid task identifier."})
+            previous = StorageSyncRun.objects.filter(task_id=retry_task_id).first()
+            if previous is None:
+                raise NotFound
+            if previous.state not in {"SUCCESS", "FAILURE", "INTERRUPTED"}:
+                raise ValidationError({"retry_task_id": "Task is not finished."})
+            if not previous.entries.filter(
+                state__in=["ERROR", "INTERRUPTED"],
+            ).exists():
+                raise ValidationError({"retry_task_id": "No entries to retry."})
+        task_id = str(uuid4())
+        run = StorageSyncRun.objects.create(task_id=task_id)
+        try:
+            synchronize_storage.apply_async(
+                kwargs={"retry_task_id": retry_task_id},
+                task_id=task_id,
+            )
+        except Exception:
+            run.state = "FAILURE"
+            run.finished = timezone.now()
+            run.save(update_fields=["state", "finished"])
+            raise
+        return Response({"task_id": task_id}, status=status.HTTP_202_ACCEPTED)
+
+    @action(methods=["get"], detail=False, url_path="storage-sync-status")
+    def storage_sync_status(self, request):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        task_id = request.query_params.get("task_id", "")
+        run = StorageSyncRun.objects.filter(task_id=task_id).first()
+        if run is None:
+            raise NotFound
+        state = run.state
+        if state in {"PENDING", "STARTED"}:
+            result = synchronize_storage.AsyncResult(task_id)
+            if result.state in {"FAILURE", "REVOKED", "SUCCESS"}:
+                state = result.state
+            elif state == "STARTED":
+                state = "PROGRESS"
+        return Response(
+            {
+                "state": state,
+                "details": {
+                    "current": run.processed + run.skipped + run.errors,
+                    "total": run.total,
+                    "processed": run.processed,
+                    "skipped": run.skipped,
+                    "errors": run.errors,
+                },
+            },
+        )
+
+    @action(methods=["get"], detail=False, url_path="storage-sync-history")
+    def storage_sync_history(self, request):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        runs = StorageSyncRun.objects.order_by("-created").values(
+            "task_id",
+            "state",
+            "created",
+            "finished",
+            "total",
+            "processed",
+            "skipped",
+            "errors",
+        )
+        page = self.paginate_queryset(runs)
+        return self.get_paginated_response(page)
+
+    @action(methods=["get"], detail=False, url_path="storage-sync-entries")
+    def storage_sync_entries(self, request):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        task_id = request.query_params.get("task_id", "")
+        if not StorageSyncRun.objects.filter(task_id=task_id).exists():
+            raise NotFound
+        entries = StorageSyncEntry.objects.filter(run__task_id=task_id)
+        state = request.query_params.get("state")
+        if state:
+            entries = entries.filter(state=state)
+        page = self.paginate_queryset(
+            entries.order_by("document_id").values(
+                "document_id",
+                "state",
+                "before",
+                "after",
+                "created",
+            ),
+        )
+        return self.get_paginated_response(page)
 
     def destroy(self, request, *args, **kwargs):
         """
@@ -5462,6 +5624,26 @@ class WorkflowViewSet(ModelViewSet[Workflow]):
     filterset_class = WorkflowFilterSet
 
     model = Workflow
+
+    @action(detail=False, methods=["post"], url_path="metadata-preview")
+    def metadata_preview(self, request):
+        from paperless_plus.metadata.rules import extraction_preview
+
+        content = request.data.get("content")
+        rules = request.data.get("rules")
+        if not isinstance(content, str) or len(content) > 150000:
+            return Response(
+                {"detail": "Content must be text of at most 150000 characters."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            result = extraction_preview(content, rules)
+        except (ValueError, TypeError) as exc:
+            return Response(
+                {"detail": str(exc)},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(result)
 
     queryset = (
         Workflow.objects.all()

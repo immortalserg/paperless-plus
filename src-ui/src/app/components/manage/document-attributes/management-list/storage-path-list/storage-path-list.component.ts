@@ -1,24 +1,43 @@
-import { NgClass, NgTemplateOutlet } from '@angular/common'
-import { Component, inject } from '@angular/core'
+import { DatePipe, JsonPipe, NgClass, NgTemplateOutlet } from '@angular/common'
+import { Component, inject, signal } from '@angular/core'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { RouterModule } from '@angular/router'
 import {
   NgbDropdownModule,
   NgbPaginationModule,
 } from '@ng-bootstrap/ng-bootstrap'
+import { exhaustMap, takeUntil, takeWhile, timer } from 'rxjs'
 import { BootstrapIconComponent } from 'src/app/components/common/bootstrap-icon/bootstrap-icon.component'
 import { StoragePathEditDialogComponent } from 'src/app/components/common/edit-dialog/storage-path-edit-dialog/storage-path-edit-dialog.component'
 import { FILTER_HAS_STORAGE_PATH_ANY } from 'src/app/data/filter-rule-type'
 import { StoragePath } from 'src/app/data/storage-path'
 import { IfPermissionsDirective } from 'src/app/directives/if-permissions.directive'
 import { SortableDirective } from 'src/app/directives/sortable.directive'
-import { PermissionType } from 'src/app/services/permissions.service'
-import { StoragePathService } from 'src/app/services/rest/storage-path.service'
+import {
+  PermissionsService,
+  PermissionType,
+} from 'src/app/services/permissions.service'
+import {
+  ConsumeTree,
+  StoragePathService,
+  StorageSyncEntry,
+  StorageSyncPage,
+  StorageSyncRun,
+  StorageSyncStatus,
+} from 'src/app/services/rest/storage-path.service'
 import { ManagementListComponent } from '../management-list.component'
+
+interface StoragePlanEntry {
+  document_id: number
+  archive: boolean
+  source: string
+  target?: string
+  status: string
+}
 
 @Component({
   selector: 'pngx-storage-path-list',
-  templateUrl: './../management-list.component.html',
+  templateUrl: './storage-path-list.component.html',
   styleUrls: ['./../management-list.component.scss'],
   imports: [
     SortableDirective,
@@ -26,6 +45,8 @@ import { ManagementListComponent } from '../management-list.component'
     FormsModule,
     ReactiveFormsModule,
     RouterModule,
+    DatePipe,
+    JsonPipe,
     NgClass,
     NgTemplateOutlet,
     NgbDropdownModule,
@@ -34,6 +55,252 @@ import { ManagementListComponent } from '../management-list.component'
   ],
 })
 export class StoragePathListComponent extends ManagementListComponent<StoragePath> {
+  private readonly storageService = inject(StoragePathService)
+  private readonly storagePermissions = inject(PermissionsService)
+  readonly consumeTree = signal<ConsumeTree | null>(null)
+  readonly consumeTreeLoading = signal(false)
+  readonly consumeTreeError = signal('')
+  readonly consumeTreeConfirmed = signal(false)
+
+  loadConsumeTree(apply = false) {
+    if (this.consumeTreeLoading() || (apply && !this.consumeTreeConfirmed()))
+      return
+    this.consumeTreeLoading.set(true)
+    this.consumeTreeError.set('')
+    this.consumeTreeConfirmed.set(false)
+    this.storageService
+      .consumeTree(apply)
+      .pipe(takeUntil(this.unsubscribeNotifier))
+      .subscribe({
+        next: (result) => {
+          this.consumeTree.set(result)
+          this.consumeTreeLoading.set(false)
+        },
+        error: (error) => {
+          this.consumeTreeError.set(
+            String(error.error?.consume_tree || error.message || 'Error')
+          )
+          this.consumeTreeLoading.set(false)
+        },
+      })
+  }
+
+  readonly storagePlan = signal<StoragePlanEntry[] | null>(null)
+  readonly storagePlanLoading = signal(false)
+  readonly storagePlanError = signal(false)
+
+  readonly syncConfirmed = signal(false)
+  readonly syncSubmitting = signal(false)
+  readonly syncTaskId = signal('')
+  readonly syncError = signal(false)
+  readonly syncStatus = signal<StorageSyncStatus | null>(null)
+
+  readonly history = signal<StorageSyncPage<StorageSyncRun> | null>(null)
+  readonly historyPage = signal(1)
+  readonly historyLoading = signal(false)
+  readonly historyError = signal(false)
+  readonly selectedRun = signal<StorageSyncRun | null>(null)
+  readonly entries = signal<StorageSyncPage<StorageSyncEntry> | null>(null)
+  readonly entriesPage = signal(1)
+  readonly entriesLoading = signal(false)
+  readonly entriesError = signal(false)
+
+  loadHistory(page = 1) {
+    if (this.historyLoading()) return
+    this.historyLoading.set(true)
+    this.historyError.set(false)
+    this.storageService
+      .storageSyncHistory(page)
+      .pipe(takeUntil(this.unsubscribeNotifier))
+      .subscribe({
+        next: (result) => {
+          this.history.set(result)
+          this.historyPage.set(page)
+          this.historyLoading.set(false)
+        },
+        error: () => {
+          this.historyError.set(true)
+          this.historyLoading.set(false)
+        },
+      })
+  }
+
+  loadEntries(run: StorageSyncRun, page = 1) {
+    if (this.entriesLoading()) return
+    this.selectedRun.set(run)
+    this.entries.set(null)
+    this.entriesLoading.set(true)
+    this.entriesError.set(false)
+    this.storageService
+      .storageSyncEntries(run.task_id, page)
+      .pipe(takeUntil(this.unsubscribeNotifier))
+      .subscribe({
+        next: (result) => {
+          this.entries.set(result)
+          this.entriesPage.set(page)
+          this.entriesLoading.set(false)
+        },
+        error: () => {
+          this.entriesError.set(true)
+          this.entriesLoading.set(false)
+        },
+      })
+  }
+
+  pollStorageSync(taskId: string) {
+    timer(0, 2000)
+      .pipe(
+        exhaustMap(() => this.storageService.storageSyncStatus(taskId)),
+        takeWhile(
+          (result) =>
+            ![
+              'SUCCESS',
+              'FAILURE',
+              'REVOKED',
+              'INTERRUPTED',
+              'SKIPPED',
+            ].includes(result.state),
+          true
+        ),
+        takeUntil(this.unsubscribeNotifier)
+      )
+      .subscribe({
+        next: (result) => this.syncStatus.set(result),
+        error: () => this.syncError.set(true),
+      })
+  }
+
+  synchronizeStorage(retryTaskId?: string) {
+    if (!this.syncConfirmed() || this.syncSubmitting()) return
+    this.syncConfirmed.set(false)
+    this.syncSubmitting.set(true)
+    this.syncError.set(false)
+    this.storageService
+      .synchronizeStorage(retryTaskId)
+      .pipe(takeUntil(this.unsubscribeNotifier))
+      .subscribe({
+        next: (result) => {
+          this.syncTaskId.set(result.task_id)
+          this.pollStorageSync(result.task_id)
+          this.syncSubmitting.set(false)
+        },
+        error: () => {
+          this.syncError.set(true)
+          this.syncSubmitting.set(false)
+        },
+      })
+  }
+
+  canAnalyzeStorage(): boolean {
+    return this.storagePermissions.isSuperUser()
+  }
+
+  analyzeStorage() {
+    this.storagePlanLoading.set(true)
+    this.storagePlanError.set(false)
+    this.storagePlan.set(null)
+    this.storageService
+      .storagePlan()
+      .pipe(takeUntil(this.unsubscribeNotifier))
+      .subscribe({
+        next: (result) => {
+          try {
+            this.storagePlan.set(
+              result
+                .split('\n')
+                .filter((line) => line.trim())
+                .map((line) => JSON.parse(line))
+            )
+          } catch {
+            this.storagePlanError.set(true)
+          }
+          this.storagePlanLoading.set(false)
+        },
+        error: () => {
+          this.storagePlanError.set(true)
+          this.storagePlanLoading.set(false)
+        },
+      })
+  }
+
+  readonly folderTree = signal<StoragePath[]>([])
+  readonly collapsedFolders = signal<Set<number>>(new Set())
+  readonly treeMode = signal(false)
+
+  override reloadData(extraParams: { [key: string]: any } = null) {
+    super.reloadData(extraParams)
+    this.service
+      .listAll()
+      .pipe(takeUntil(this.unsubscribeNotifier))
+      .subscribe((result) => this.folderTree.set(result.results))
+  }
+
+  readonly draggedFolder = signal<StoragePath | null>(null)
+
+  startFolderDrag(event: DragEvent, folder: StoragePath) {
+    if (!this.userCanEdit(folder)) {
+      event.preventDefault()
+      return
+    }
+    this.draggedFolder.set(folder)
+    event.dataTransfer?.setData('text/plain', String(folder.id))
+  }
+
+  canMoveFolder(parent: number | null): boolean {
+    const folder = this.draggedFolder()
+    if (!folder || !this.userCanEdit(folder)) return false
+    if ((folder.parent ?? null) === parent) return false
+    const seen = new Set([folder.id])
+    while (parent != null) {
+      if (seen.has(parent)) return false
+      seen.add(parent)
+      const ancestor = this.folderTree().find((item) => item.id === parent)
+      if (!ancestor) return false
+      parent = ancestor.parent ?? null
+    }
+    return true
+  }
+
+  allowFolderDrop(event: DragEvent, parent: number | null) {
+    if (this.canMoveFolder(parent)) event.preventDefault()
+  }
+
+  dropFolder(event: DragEvent, parent: number | null) {
+    event.preventDefault()
+    if (!this.canMoveFolder(parent)) return
+    const folder = this.draggedFolder()
+    this.draggedFolder.set(null)
+    this.openEditDialog({ ...folder, parent })
+  }
+
+  toggleFolder(id: number) {
+    this.collapsedFolders.update((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  hasChildren(folder: StoragePath): boolean {
+    return this.folderTree().some((child) => child.parent === folder.id)
+  }
+
+  visibleFolders(): StoragePath[] {
+    const folders = this.filterData(this.folderTree())
+    const byId = new Map(folders.map((folder) => [folder.id, folder]))
+    return folders.filter((folder) => {
+      const seen = new Set([folder.id])
+      let parent = folder.parent
+      while (parent != null && !seen.has(parent)) {
+        if (this.collapsedFolders().has(parent)) return false
+        seen.add(parent)
+        parent = byId.get(parent)?.parent
+      }
+      return true
+    })
+  }
+
   constructor() {
     super()
     this.service = inject(StoragePathService)
@@ -53,6 +320,37 @@ export class StoragePathListComponent extends ManagementListComponent<StoragePat
         },
       },
     ]
+  }
+
+  protected override filterData(data: StoragePath[]): StoragePath[] {
+    const ids = new Set(data.map((folder) => folder.id))
+    const visited = new Set<number>()
+    const ordered: StoragePath[] = []
+    const visit = (folder: StoragePath) => {
+      if (visited.has(folder.id)) return
+      visited.add(folder.id)
+      ordered.push(folder)
+      data.filter((child) => child.parent === folder.id).forEach(visit)
+    }
+    data.filter((folder) => !ids.has(folder.parent)).forEach(visit)
+    data.forEach(visit)
+    return ordered
+  }
+
+  override getRowDepth(folder: StoragePath): number {
+    const seen = new Set([folder.id])
+    let parent = folder.parent
+    let depth = 0
+    while (parent != null && !seen.has(parent)) {
+      const ancestor = (this.treeMode() ? this.folderTree() : this.data()).find(
+        (item) => item.id === parent
+      )
+      if (!ancestor) break
+      seen.add(parent)
+      depth++
+      parent = ancestor.parent
+    }
+    return depth
   }
 
   getDeleteMessage(object: StoragePath) {

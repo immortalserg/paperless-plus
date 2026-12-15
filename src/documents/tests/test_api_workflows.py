@@ -79,6 +79,64 @@ class TestApiWorkflows(DirectoriesMixin, APITestCase):
         self.workflow.actions.add(self.action)
         self.workflow.save()
 
+    def test_metadata_preview(self) -> None:
+        response = self.client.post(
+            f"{self.ENDPOINT}metadata-preview/",
+            {
+                "content": "Montant : 1.792,35 EUR",
+                "rules": [
+                    {
+                        "name": "amount",
+                        "label": "Amount",
+                        "pattern": r"Montant : ([\d.,]+)",
+                        "target": "custom_field",
+                        "field_id": self.cf1.pk,
+                        "transform": "monetary",
+                        "currency": "EUR",
+                        "required": True,
+                    },
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data["matched"])
+        self.assertEqual(response.data["mappings"][0]["value"], "EUR1792.35")
+
+    def test_metadata_preview_invalid_regex(self) -> None:
+        response = self.client.post(
+            f"{self.ENDPOINT}metadata-preview/",
+            {
+                "content": "Reference",
+                "rules": [
+                    {
+                        "name": "invalid",
+                        "pattern": "(",
+                        "target": "title",
+                    },
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_metadata_preview_requires_permission(self) -> None:
+        self.client.force_authenticate(user=self.user2)
+        response = self.client.post(
+            f"{self.ENDPOINT}metadata-preview/",
+            {"content": "Reference", "rules": []},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_metadata_preview_rejects_oversized_content(self) -> None:
+        response = self.client.post(
+            f"{self.ENDPOINT}metadata-preview/",
+            {"content": "a" * 150001, "rules": []},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
     def test_api_get_workflow(self) -> None:
         """
         GIVEN:

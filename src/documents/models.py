@@ -201,6 +201,15 @@ class DocumentType(MatchingModel):
 
 
 class StoragePath(MatchingModel):
+    parent = models.ForeignKey(
+        "self",
+        blank=True,
+        null=True,
+        on_delete=models.PROTECT,
+        related_name="children",
+        verbose_name=_("Parent"),
+    )
+
     path = models.TextField(
         _("path"),
     )
@@ -208,6 +217,18 @@ class StoragePath(MatchingModel):
     class Meta(MatchingModel.Meta):
         verbose_name = _("storage path")
         verbose_name_plural = _("storage paths")
+
+    def clean(self) -> None:
+        super().clean()
+        seen = {self.pk} if self.pk is not None else set()
+        parent = self.parent
+        while parent is not None:
+            if parent.pk in seen:
+                raise ValidationError(
+                    {"parent": _("Storage path hierarchy contains a cycle.")},
+                )
+            seen.add(parent.pk)
+            parent = parent.parent
 
 
 class Document(SoftDeleteModel, ModelWithOwner):  # type: ignore[django-manager-missing]
@@ -1905,6 +1926,11 @@ class WorkflowAction(models.Model):
             _("Apply AI suggestions"),
         )
 
+        EXTRACT_METADATA = (
+            9,
+            _("Extract metadata"),
+        )
+
     class AISuggestionField(models.TextChoices):
         TITLE = ("title", _("Title"))
         TAGS = ("tags", _("Tags"))
@@ -2148,6 +2174,20 @@ class WorkflowAction(models.Model):
         help_text=_(
             "Passwords to try when removing PDF protection. Separate with commas or new lines.",
         ),
+    )
+
+    metadata_rules = models.JSONField(
+        _("metadata extraction rules"),
+        default=list,
+        blank=True,
+        help_text=_(
+            "Regular expression rules for extracting document metadata.",
+        ),
+    )
+
+    metadata_overwrite_existing = models.BooleanField(
+        _("overwrite existing metadata"),
+        default=False,
     )
 
     ai_suggestion_fields = models.JSONField(
@@ -2470,3 +2510,41 @@ class OcrTemplateZone(models.Model):
 
     def __str__(self) -> str:  # pragma: no cover
         return f"{self.template.name} -> {self.name}"
+
+
+class StorageSyncRun(models.Model):
+    task_id = models.CharField(max_length=36, unique=True)
+    state = models.CharField(max_length=16, default="PENDING")
+    created = models.DateTimeField(auto_now_add=True)
+    finished = models.DateTimeField(null=True, blank=True)
+    total = models.PositiveIntegerField(default=0)
+    processed = models.PositiveIntegerField(default=0)
+    skipped = models.PositiveIntegerField(default=0)
+    errors = models.PositiveIntegerField(default=0)
+
+    def __str__(self) -> str:
+        return self.task_id
+
+
+class StorageSyncEntry(models.Model):
+    run = models.ForeignKey(
+        StorageSyncRun,
+        on_delete=models.CASCADE,
+        related_name="entries",
+    )
+    document_id = models.PositiveBigIntegerField()
+    before = models.JSONField(default=dict)
+    after = models.JSONField(default=dict)
+    state = models.CharField(max_length=16)
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["run", "document_id"],
+                name="unique_storage_sync_document",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.run_id}: {self.document_id}"
