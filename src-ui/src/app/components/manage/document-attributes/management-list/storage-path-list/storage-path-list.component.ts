@@ -63,7 +63,8 @@ export class StoragePathListComponent extends ManagementListComponent<StoragePat
   readonly consumeTreeConfirmed = signal(false)
 
   loadConsumeTree(apply = false) {
-    if (this.consumeTreeLoading() || (apply && !this.consumeTreeConfirmed())) return
+    if (this.consumeTreeLoading() || (apply && !this.consumeTreeConfirmed()))
+      return
     this.consumeTreeLoading.set(true)
     this.consumeTreeError.set('')
     this.consumeTreeConfirmed.set(false)
