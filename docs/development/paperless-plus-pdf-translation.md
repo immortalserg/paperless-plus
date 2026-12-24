@@ -150,3 +150,19 @@ Recommend read-only SMB access to managed documents and tags, with a separate wr
 - This setting applies only when hierarchical tag ingestion is enabled, and only to new folder imports. API, inbox tags, matching, workflows, and subsequent manual edits or hierarchy changes retain native Paperless behavior and may independently assign ancestors. Invalid mode values leave files unqueued for correction.
 - Automatic refresh creates missing folders only. Renamed or deleted paths are not removed, moved, or cleared automatically; move pending files to a valid path before removing obsolete folders manually.
 - `python manage.py document_consume_tree` previews the tree. Use `--apply` to create the listed directories, or add `--enabled-only` to restrict the operation to enabled routing features.
+
+## Manual filesystem tag view (first implementation)
+
+The administrator-only management command previews or reconciles a managed `tags/` directory under a common, existing root containing the original media directory. Example for the standard container layout (adjust the root to your actual ORIGINALS_DIR):
+
+```bash
+python manage.py document_tag_view --root /usr/src/paperless/media/documents --mode both
+python manage.py document_tag_view --root /usr/src/paperless/media/documents --mode both --apply --allow-global-view
+```
+
+- Modes: `linux` (default), `windows`, `both`, `disabled`. Disabled mode with apply removes only tracked links, not original files or directories.
+- Policies: `deepest_assigned` (default) or `all_assigned`. The latter creates links for every assigned global tag; the former omits ancestors of other assigned global tags. Root documents with stored original files are included, not revision records. Only the original file is targeted; no PDF bytes are copied.
+- Link names include the stable document ID, preventing duplicate titles from overwriting one another. Tag folder names are sanitized, NFC-normalized and checked case-insensitively. Case-only renames and ambiguous folder names fail safely; resolve collisions administratively before rebuilding.
+- Windows output is a minimal Unicode relative-path Shell Link, based on Microsoft [MS-SHLLINK](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-shllink). It rejects relative targets exceeding 260 UTF-16 code units. Actual Windows Explorer and SMB resolution still require integration validation.
+- The manifest records owned link paths and targets, and is atomically published before creating links. Missing managed links are recreated on the next run. Existing unowned files or modified links cause a safe stop, not an overwrite; never delete the manifest while retaining its links. Stale empty directories are retained. The command serializes runs with the existing media lock. This first implementation is manually refreshed; event/periodic reconciliation and translation-specific inclusion controls are follow-up work.
+- **Security:** files and links bypass Django ACLs. Use only a trusted administrator-accessible directory and read-only shares; never grant SMB users write access to this tree. New tag roots are created with owner-only permissions; configure service/share permissions deliberately to permit authorized access. The consume input must remain separate. The common root must be accessible to the client for relative links to resolve. Do not expose the original media tree to non-admin users. Re-run the command after document/tag changes until automatic reconciliation is implemented.
