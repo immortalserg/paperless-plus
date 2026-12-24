@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from django.conf import settings
@@ -7,6 +8,7 @@ from pathvalidate import sanitize_filename
 
 from documents.management.commands.document_consumer import _safe_consume_path
 from documents.models import StoragePath
+from documents.models import Tag
 
 
 class Command(BaseCommand):
@@ -34,7 +36,7 @@ class Command(BaseCommand):
                     raise CommandError("Storage hierarchy contains a cycle.")
                 seen.add(current.pk)
                 name = sanitize_filename(current.name, replacement_text="-")
-                if name in {"", ".", ".."} or name.casefold() == "unfiled":
+                if name in {"", ".", ".."} or name.casefold() in {"unfiled", "by-tags"}:
                     raise CommandError("Invalid storage folder name.")
                 parts.append(name)
                 if current.parent_id is None:
@@ -47,6 +49,38 @@ class Command(BaseCommand):
             if key in paths:
                 raise CommandError("Ambiguous storage folder names.")
             paths[key] = root.joinpath(*parts)
+
+        if os.getenv("PAPERLESS_PLUS_CONSUME_TAG_PATHS", "false").lower() in {
+            "1",
+            "true",
+            "yes",
+        }:
+            paths[("by-tags",)] = root / "by-tags"
+            tags = {
+                tag.pk: tag for tag in Tag.objects.filter(owner__isnull=True)
+            }
+            for tag in tags.values():
+                parts = []
+                seen = set()
+                current = tag
+                while current is not None:
+                    if current.pk in seen:
+                        raise CommandError("Tag hierarchy contains a cycle.")
+                    seen.add(current.pk)
+                    name = sanitize_filename(current.name, replacement_text="-")
+                    if name in {"", ".", ".."}:
+                        raise CommandError("Invalid tag folder name.")
+                    parts.append(name)
+                    if current.tn_parent_id is None:
+                        break
+                    current = tags.get(current.tn_parent_id)
+                    if current is None:
+                        raise CommandError("Global tag has a non-global parent.")
+                parts = ["by-tags", *reversed(parts)]
+                key = tuple(part.casefold() for part in parts)
+                if key in paths:
+                    raise CommandError("Ambiguous tag folder names.")
+                paths[key] = root.joinpath(*parts)
 
         ordered = sorted(paths.values(), key=lambda path: (len(path.parts), str(path)))
         for path in ordered:
