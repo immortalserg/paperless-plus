@@ -1,5 +1,6 @@
 import logging
 import os
+from io import StringIO
 
 from django.db import transaction
 from django.db.models.signals import post_delete
@@ -15,8 +16,22 @@ logger = logging.getLogger(__name__)
 def refresh_consume_tree():
     from django.core.management import call_command
 
+    if not any(
+        os.getenv(flag, "false").lower() in {"1", "true", "yes"}
+        for flag in (
+            "PAPERLESS_PLUS_CONSUME_STORAGE_PATHS",
+            "PAPERLESS_PLUS_CONSUME_TAG_PATHS",
+        )
+    ):
+        return
+
     try:
-        call_command("document_consume_tree", apply=True)
+        call_command(
+            "document_consume_tree",
+            apply=True,
+            enabled_only=True,
+            stdout=StringIO(),
+        )
     except Exception:
         logger.exception("Could not refresh consumption directory tree.")
 

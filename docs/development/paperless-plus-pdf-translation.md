@@ -140,3 +140,11 @@ Recommend read-only SMB access to managed documents and tags, with a separate wr
 - Removing a document's storage path moves its files and linked translations to the unfiled directory through the normal file mover.
 - Existing installations require a controlled migration or reconciliation for previously unassigned files. Do not move files directly in a schema migration.
 - The reserved folder must be protected against naming collisions and included in the ingestion routing and tag-link reconciliation tests.
+
+## Automatic consume folder refresh
+
+- Set `PAPERLESS_CONSUMER_RECURSIVE=true` and enable `PAPERLESS_PLUS_CONSUME_STORAGE_PATHS=true` and/or `PAPERLESS_PLUS_CONSUME_TAG_PATHS=true` as needed.
+- Enabled trees are created when the consumer starts, during its periodic rescan (normally every five minutes), and after committed storage path or tag changes.
+- Tag routing uses `consume/by-tags/<parent>/<child>/`; the entire tag chain is assigned. Only global tags are included.
+- Automatic refresh creates missing folders only. Renamed or deleted paths are not removed, moved, or cleared automatically; move pending files to a valid path before removing obsolete folders manually.
+- `python manage.py document_consume_tree` previews the tree. Use `--apply` to create the listed directories, or add `--enabled-only` to restrict the operation to enabled routing features.

@@ -525,6 +525,15 @@ def _consume_file(
     return True
 
 
+def _refresh_configured_consume_tree(directory: Path) -> None:
+    """Refresh managed folders only in the configured consumption directory."""
+    from documents.signals.consume_tree import refresh_consume_tree
+
+    configured = settings.CONSUMPTION_DIR
+    if configured and directory == Path(configured).resolve():
+        refresh_consume_tree()
+
+
 class Command(BaseCommand):
     """
     Watch a consumption directory and queue new documents for processing.
@@ -605,6 +614,9 @@ class Command(BaseCommand):
             ignore_patterns=ignore_patterns,
             ignore_dirs=ignore_dirs,
         )
+
+        # Restore managed directories before scanning for incoming documents.
+        _refresh_configured_consume_tree(directory)
 
         # Process existing files
         queued = self._process_existing_files(
@@ -688,6 +700,8 @@ class Command(BaseCommand):
         queued and awaiting consumption are skipped. Queued paths which are gone
         or now hold a different file are pruned first.
         """
+        _refresh_configured_consume_tree(directory)
+
         for path, fingerprint in list(queued.items()):
             if not fingerprint.matches(path):
                 del queued[path]

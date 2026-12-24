@@ -12,43 +12,53 @@ from documents.models import Tag
 
 
 class Command(BaseCommand):
-    help = "Create consumption folders for global storage paths."
+    help = "Create consumption folders for global storage paths and tags."
 
     def add_arguments(self, parser):
         parser.add_argument("--apply", action="store_true")
+        parser.add_argument("--enabled-only", action="store_true")
 
     def handle(self, *args, **options):
         root = Path(settings.CONSUMPTION_DIR).resolve()
         if not root.is_dir():
             raise CommandError("Consumption directory does not exist.")
 
-        folders = {
-            folder.pk: folder
-            for folder in StoragePath.objects.filter(owner__isnull=True)
-        }
-        paths = {("unfiled",): root / "unfiled"}
-        for folder in folders.values():
-            parts = []
-            seen = set()
-            current = folder
-            while current is not None:
-                if current.pk in seen:
-                    raise CommandError("Storage hierarchy contains a cycle.")
-                seen.add(current.pk)
-                name = sanitize_filename(current.name, replacement_text="-")
-                if name in {"", ".", ".."} or name.casefold() in {"unfiled", "by-tags"}:
-                    raise CommandError("Invalid storage folder name.")
-                parts.append(name)
-                if current.parent_id is None:
-                    break
-                current = folders.get(current.parent_id)
-                if current is None:
-                    raise CommandError("Global folder has a non-global parent.")
-            parts.reverse()
-            key = tuple(part.casefold() for part in parts)
-            if key in paths:
-                raise CommandError("Ambiguous storage folder names.")
-            paths[key] = root.joinpath(*parts)
+        paths: dict[tuple[str, ...], Path] = {}
+        storage_enabled = os.getenv(
+            "PAPERLESS_PLUS_CONSUME_STORAGE_PATHS",
+            "false",
+        ).lower() in {"1", "true", "yes"}
+        if storage_enabled or not options["enabled_only"]:
+            folders = {
+                folder.pk: folder
+                for folder in StoragePath.objects.filter(owner__isnull=True)
+            }
+            paths[("unfiled",)] = root / "unfiled"
+            for folder in folders.values():
+                parts = []
+                seen = set()
+                current = folder
+                while current is not None:
+                    if current.pk in seen:
+                        raise CommandError("Storage hierarchy contains a cycle.")
+                    seen.add(current.pk)
+                    name = sanitize_filename(current.name, replacement_text="-")
+                    if name in {"", ".", ".."} or name.casefold() in {
+                        "unfiled",
+                        "by-tags",
+                    }:
+                        raise CommandError("Invalid storage folder name.")
+                    parts.append(name)
+                    if current.parent_id is None:
+                        break
+                    current = folders.get(current.parent_id)
+                    if current is None:
+                        raise CommandError("Global folder has a non-global parent.")
+                parts.reverse()
+                key = tuple(part.casefold() for part in parts)
+                if key in paths:
+                    raise CommandError("Ambiguous storage folder names.")
+                paths[key] = root.joinpath(*parts)
 
         if os.getenv("PAPERLESS_PLUS_CONSUME_TAG_PATHS", "false").lower() in {
             "1",
@@ -56,9 +66,7 @@ class Command(BaseCommand):
             "yes",
         }:
             paths[("by-tags",)] = root / "by-tags"
-            tags = {
-                tag.pk: tag for tag in Tag.objects.filter(owner__isnull=True)
-            }
+            tags = {tag.pk: tag for tag in Tag.objects.filter(owner__isnull=True)}
             for tag in tags.values():
                 parts = []
                 seen = set()
