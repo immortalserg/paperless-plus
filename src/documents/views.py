@@ -4288,7 +4288,8 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
         if not request.user.is_superuser:
             raise PermissionDenied
         enabled = os.getenv(
-            "PAPERLESS_PLUS_CONSUME_STORAGE_PATHS", "false"
+            "PAPERLESS_PLUS_CONSUME_STORAGE_PATHS",
+            "false",
         ).lower() in {
             "1",
             "true",
