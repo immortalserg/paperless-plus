@@ -7,6 +7,7 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 
 from documents.models import StoragePath
+from documents.models import Tag
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +27,20 @@ def storage_path_changed(sender, instance, **kwargs):
     if kwargs.get("raw"):
         return
     if os.getenv("PAPERLESS_PLUS_CONSUME_STORAGE_PATHS", "false").lower() not in {
+        "1",
+        "true",
+        "yes",
+    }:
+        return
+    transaction.on_commit(refresh_consume_tree, using=kwargs.get("using"))
+
+
+@receiver(post_save, sender=Tag)
+@receiver(post_delete, sender=Tag)
+def tag_changed(sender, instance, **kwargs):
+    if kwargs.get("raw"):
+        return
+    if os.getenv("PAPERLESS_PLUS_CONSUME_TAG_PATHS", "false").lower() not in {
         "1",
         "true",
         "yes",
