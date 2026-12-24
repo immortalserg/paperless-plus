@@ -7,7 +7,10 @@ from unittest.mock import patch
 from django.core.management import call_command
 from django.test import TestCase
 
-from documents.management.commands.document_consumer import _refresh_configured_consume_tree
+from documents.management.commands.document_consumer import _consume_file
+from documents.management.commands.document_consumer import (
+    _refresh_configured_consume_tree,
+)
 from documents.management.commands.document_consumer import _safe_consume_path
 from documents.management.commands.document_consumer import _storage_from_path
 from documents.models import StoragePath
@@ -86,6 +89,7 @@ class TestConsumeTreeRefresh(TestCase):
                 {
                     "PAPERLESS_PLUS_CONSUME_STORAGE_PATHS": "false",
                     "PAPERLESS_PLUS_CONSUME_TAG_PATHS": "true",
+                    "PAPERLESS_PLUS_CONSUME_TAG_MODE": "all",
                 },
             ),
         )
@@ -131,3 +135,44 @@ class TestConsumeTreeRefresh(TestCase):
         with patch.dict(os.environ, {"PAPERLESS_PLUS_CONSUME_TAG_PATHS": "false"}):
             _refresh_configured_consume_tree(self.consume)
         self.assertEqual(list(self.consume.iterdir()), [])
+
+    def _queue_tag_folder(self, mode, parent="Banks"):
+        path = self.consume / "by-tags" / parent / "Revolut" / "invoice.pdf"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+        with (
+            patch.dict(os.environ, {"PAPERLESS_PLUS_CONSUME_TAG_MODE": mode}),
+            patch(
+                "documents.management.commands.document_consumer.consume_file.apply_async",
+            ) as queue,
+        ):
+            result = _consume_file(path, self.consume, subdirs_as_tags=True)
+        return result, queue, path
+
+    def test_queue_all_hierarchical_tags(self):
+        result, queue, _ = self._queue_tag_folder("all")
+        self.assertTrue(result)
+        queue.assert_called_once()
+        overrides = queue.call_args.kwargs["kwargs"]["overrides"]
+        self.assertEqual(overrides.tag_ids, [self.parent.pk, self.child.pk])
+        self.assertIsNone(overrides.consume_leaf_tag_id)
+
+    def test_queue_leaf_tag_only(self):
+        result, queue, _ = self._queue_tag_folder("leaf")
+        self.assertTrue(result)
+        queue.assert_called_once()
+        overrides = queue.call_args.kwargs["kwargs"]["overrides"]
+        self.assertIsNone(overrides.tag_ids)
+        self.assertEqual(overrides.consume_leaf_tag_id, self.child.pk)
+
+    def test_invalid_mode_leaves_file_unqueued(self):
+        result, queue, path = self._queue_tag_folder("invalid")
+        self.assertFalse(result)
+        queue.assert_not_called()
+        self.assertTrue(path.is_file())
+
+    def test_leaf_mode_validates_parent_folder(self):
+        result, queue, path = self._queue_tag_folder("leaf", parent="Unknown")
+        self.assertFalse(result)
+        queue.assert_not_called()
+        self.assertTrue(path.is_file())

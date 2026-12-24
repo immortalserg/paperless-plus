@@ -968,6 +968,16 @@ class ConsumerPlugin(
             for tag_id in self.metadata.tag_ids:
                 document.add_nested_tags([Tag.objects.get(pk=tag_id)])
 
+        if self.metadata.consume_leaf_tag_id is not None:
+            # This override is specific to hierarchical folder ingestion. Ordinary
+            # workflow/API tags above retain native ancestor expansion.
+            document.tags.add(
+                Tag.objects.get(
+                    pk=self.metadata.consume_leaf_tag_id,
+                    owner__isnull=True,
+                ),
+            )
+
         if self.metadata.storage_path_id:
             document.storage_path = StoragePath.objects.get(
                 pk=self.metadata.storage_path_id,

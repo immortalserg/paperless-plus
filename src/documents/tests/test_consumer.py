@@ -557,6 +557,37 @@ class TestConsumer(
         self.assertIn(t3, document.tags.all())
         self._assert_first_last_send_progress()
 
+    def test_consume_leaf_tag_without_ancestors(self) -> None:
+        parent = Tag.objects.create(name="Banks")
+        leaf = Tag.objects.create(name="Revolut", tn_parent=parent)
+        other_parent = Tag.objects.create(name="Finance")
+        other = Tag.objects.create(name="Invoices", tn_parent=other_parent)
+        inbox = Tag.objects.create(name="Inbox", is_inbox_tag=True)
+        overrides = DocumentMetadataOverrides(consume_leaf_tag_id=leaf.pk)
+        overrides.update(DocumentMetadataOverrides(tag_ids=[other.pk]))
+
+        with self.get_consumer(self.get_test_file(), overrides) as consumer:
+            consumer.run()
+
+        document = Document.objects.get()
+        self.assertSetEqual(
+            set(document.tags.all()),
+            {leaf, other_parent, other, inbox},
+        )
+        self.assertNotIn(parent, document.tags.all())
+
+    def test_consume_leaf_tag_parent_may_be_added_by_other_rules(self) -> None:
+        parent = Tag.objects.create(name="Banks", is_inbox_tag=True)
+        leaf = Tag.objects.create(name="Revolut", tn_parent=parent)
+
+        with self.get_consumer(
+            self.get_test_file(),
+            DocumentMetadataOverrides(consume_leaf_tag_id=leaf.pk),
+        ) as consumer:
+            consumer.run()
+
+        self.assertSetEqual(set(Document.objects.get().tags.all()), {parent, leaf})
+
     def testOverrideCustomFields(self) -> None:
         cf1 = CustomField.objects.create(name="Custom Field 1", data_type="string")
         cf2 = CustomField.objects.create(

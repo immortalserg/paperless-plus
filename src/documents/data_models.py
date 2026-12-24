@@ -44,6 +44,8 @@ class DocumentMetadataOverrides:
     actor_id: int | None = None
     remote_ocr: bool = False
     barcodes: list[StoredBarcode] | None = None
+    # Folder routing may assign just the terminal tag without expanding ancestors.
+    consume_leaf_tag_id: int | None = None
 
     def update(self, other: "DocumentMetadataOverrides") -> "DocumentMetadataOverrides":
         """
@@ -71,6 +73,8 @@ class DocumentMetadataOverrides:
             self.remote_ocr = True
         if other.version_label is not None:
             self.version_label = other.version_label
+        if other.consume_leaf_tag_id is not None:
+            self.consume_leaf_tag_id = other.consume_leaf_tag_id
 
         # merge
         if self.tag_ids is None:

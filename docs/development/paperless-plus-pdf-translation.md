@@ -145,6 +145,8 @@ Recommend read-only SMB access to managed documents and tags, with a separate wr
 
 - Set `PAPERLESS_CONSUMER_RECURSIVE=true` and enable `PAPERLESS_PLUS_CONSUME_STORAGE_PATHS=true` and/or `PAPERLESS_PLUS_CONSUME_TAG_PATHS=true` as needed.
 - Enabled trees are created when the consumer starts, during its periodic rescan (normally every five minutes), and after committed storage path or tag changes.
-- Tag routing uses `consume/by-tags/<parent>/<child>/`; the entire tag chain is assigned. Only global tags are included.
+- Tag routing uses `consume/by-tags/<parent>/<child>/`. Only global tags are included.
+- `PAPERLESS_PLUS_CONSUME_TAG_MODE=all` (default) assigns every tag in the folder hierarchy. Set `PAPERLESS_PLUS_CONSUME_TAG_MODE=leaf` to assign only the final folder's tag, without automatically adding its ancestors from that route. Both modes validate the complete hierarchy.
+- This setting applies only when hierarchical tag ingestion is enabled, and only to new folder imports. API, inbox tags, matching, workflows, and subsequent manual edits or hierarchy changes retain native Paperless behavior and may independently assign ancestors. Invalid mode values leave files unqueued for correction.
 - Automatic refresh creates missing folders only. Renamed or deleted paths are not removed, moved, or cleared automatically; move pending files to a valid path before removing obsolete folders manually.
 - `python manage.py document_consume_tree` previews the tree. Use `--apply` to create the listed directories, or add `--enabled-only` to restrict the operation to enabled routing features.

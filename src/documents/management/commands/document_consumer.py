@@ -470,6 +470,7 @@ def _consume_file(
 
     storage_path_id = None
     tag_ids: list[int] | None = None
+    consume_leaf_tag_id = None
     parts = filepath.relative_to(consumption_dir).parent.parts
     tag_route = bool(parts and parts[0].casefold() == "by-tags")
     if tag_route:
@@ -479,8 +480,18 @@ def _consume_file(
             "yes",
         }:
             return False
+        mode = os.getenv("PAPERLESS_PLUS_CONSUME_TAG_MODE", "all").strip().lower()
+        if mode not in {"all", "leaf"}:
+            logger.warning(
+                "Invalid PAPERLESS_PLUS_CONSUME_TAG_MODE; expected all or leaf",
+            )
+            return False
         try:
-            tag_ids = _hierarchical_tags_from_path(parts[1:])
+            resolved_ids = _hierarchical_tags_from_path(parts[1:])
+            if mode == "leaf":
+                consume_leaf_tag_id = resolved_ids[-1]
+            else:
+                tag_ids = resolved_ids
         except (ValueError, OSError):
             logger.warning("Cannot resolve tag folder for %s", filepath)
             return False
@@ -514,6 +525,7 @@ def _consume_file(
                 "overrides": DocumentMetadataOverrides(
                     tag_ids=tag_ids,
                     storage_path_id=storage_path_id,
+                    consume_leaf_tag_id=consume_leaf_tag_id,
                 ),
             },
             headers={"trigger_source": PaperlessTask.TriggerSource.FOLDER_CONSUME},
