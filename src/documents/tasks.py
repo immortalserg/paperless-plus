@@ -15,6 +15,7 @@ from celery import shared_task
 from django.conf import settings
 from django.contrib.contenttypes.models import ContentType
 from django.contrib.sessions.models import Session
+from django.core.cache import cache
 from django.db import models
 from django.db import transaction
 from django.db.models.signals import post_save
@@ -75,6 +76,10 @@ from documents.signals import document_updated
 from documents.signals.handlers import cleanup_document_deletion
 from documents.signals.handlers import run_workflows
 from documents.signals.handlers import send_websocket_document_updated
+from documents.signals.tag_view import PENDING_KEY
+from documents.signals.tag_view import request_tag_view_refresh
+from documents.signals.tag_view import tag_view_mode
+from documents.signals.tag_view import tag_view_policy
 from documents.utils import IterWrapper
 from documents.utils import compute_checksum
 from documents.utils import identity
@@ -205,7 +210,50 @@ def _synchronize_storage(task, retry_task_id: str | None = None) -> dict[str, in
         state="SUCCESS",
         finished=timezone.now(),
     )
+    request_tag_view_refresh()
     return {"processed": processed, "skipped": skipped, "errors": errors}
+
+
+@shared_task
+def refresh_tag_view() -> None:
+    """Reconcile the filesystem tag view, if it is enabled."""
+    from documents.management.commands.document_tag_view import refresh_view
+    from documents.tag_view import MODES
+    from documents.tag_view import POLICIES
+
+    # Changes made from here on need another run
+    cache.delete(PENDING_KEY)
+    mode = tag_view_mode()
+    policy = tag_view_policy()
+    if mode == "disabled":
+        return
+    if mode not in MODES or policy not in POLICIES:
+        logger.error(
+            "Tag view not refreshed: PAPERLESS_PLUS_TAG_VIEW must be one of %s and "
+            "PAPERLESS_PLUS_TAG_VIEW_POLICY one of %s",
+            ", ".join(MODES),
+            ", ".join(POLICIES),
+        )
+        return
+    try:
+        _, removed, created, missing = refresh_view(
+            Path(settings.ORIGINALS_DIR).parent,
+            mode,
+            policy,
+            apply=True,
+        )
+    except (OSError, ValueError) as exc:
+        # Retrying does not help: an administrator has to resolve the conflict
+        logger.error("Tag view not refreshed: %s", exc)
+        return
+    if missing:
+        logger.warning("Tag view skips documents without original file: %s", missing)
+    if removed or created:
+        logger.info(
+            "Tag view refreshed: %s links removed, %s created",
+            len(removed),
+            len(created),
+        )
 
 
 def _storage_snapshot(pk: int) -> dict:

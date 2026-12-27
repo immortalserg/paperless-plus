@@ -191,6 +191,22 @@ def parse_beat_schedule() -> dict:
                 "expires": 23.0 * 60.0 * 60.0,
             },
         },
+        {
+            "name": "Refresh filesystem tag view",
+            "env_key": "PAPERLESS_PLUS_TAG_VIEW_CRON",
+            # Changes refresh the view directly. This catches anything missed.
+            "env_default": (
+                "disable"
+                if os.getenv("PAPERLESS_PLUS_TAG_VIEW", "disabled").strip().lower()
+                == "disabled"
+                else "20 */1 * * *"
+            ),
+            "task": "documents.tasks.refresh_tag_view",
+            "options": {
+                # 1 minute before default schedule sends again
+                "expires": 59.0 * 60.0,
+            },
+        },
     ]
     for task in tasks:
         # Either get the environment setting or use the default

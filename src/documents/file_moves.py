@@ -170,6 +170,11 @@ def _flush(pks: list[int]) -> None:
             move_files_for_document(pk)
         except Exception:
             logger.exception(f"Unexpected error moving files of document {pk}")
+    if pks:
+        # Links to the previous paths are broken now
+        from documents.signals.tag_view import request_tag_view_refresh
+
+        request_tag_view_refresh()
 
 
 def _flush_after_commit(pks: list[int]) -> None:

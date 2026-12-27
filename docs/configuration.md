@@ -1486,6 +1486,40 @@ Existing files are moved as described for PAPERLESS_PLUS_HIERARCHICAL_STORAGE.
 
     Defaults to false.
 
+#### [`PAPERLESS_PLUS_TAG_VIEW=<str>`](#PAPERLESS_PLUS_TAG_VIEW) {#PAPERLESS_PLUS_TAG_VIEW}
+
+: Maintain a directory `tags` next to `originals` in the media directory. It
+contains a folder for each tag without an owner, with links to the documents.
+Changes to documents and tags are applied after a few seconds.
+
+    `linux` creates symbolic links, `windows` creates `.lnk` shortcuts, `both` creates
+    both and `disabled` does not update the directory.
+
+    !!! warning
+
+        The links and files bypass the permissions of Paperless-ngx. Only give trusted
+        administrators access to this directory, and share it read-only.
+
+    Existing links are kept when this is set to `disabled`. Remove them with
+    `python3 manage.py document_tag_view --root <media>/documents --mode disabled --apply
+    --allow-global-view`.
+
+    Defaults to disabled.
+
+#### [`PAPERLESS_PLUS_TAG_VIEW_POLICY=<str>`](#PAPERLESS_PLUS_TAG_VIEW_POLICY) {#PAPERLESS_PLUS_TAG_VIEW_POLICY}
+
+: `deepest_assigned` leaves out tags which are a parent of another
+tag of the document. `all_assigned` links the document in the folder of every tag.
+
+    Defaults to deepest_assigned.
+
+#### [`PAPERLESS_PLUS_TAG_VIEW_CRON=<cron expression>`](#PAPERLESS_PLUS_TAG_VIEW_CRON) {#PAPERLESS_PLUS_TAG_VIEW_CRON}
+
+: Schedule of an additional complete check, or `disable`. Only
+used when PAPERLESS_PLUS_TAG_VIEW is enabled.
+
+    Defaults to `20 */1 * * *` or every hour at 20 minutes past.
+
 #### [`PAPERLESS_CONSUMER_IGNORE_PATTERNS=<json>`](#PAPERLESS_CONSUMER_IGNORE_PATTERNS) {#PAPERLESS_CONSUMER_IGNORE_PATTERNS}
 
 : Additional regex patterns for files to ignore in the consumption directory. Patterns are matched against filenames only (not full paths)

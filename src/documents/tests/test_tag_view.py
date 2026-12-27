@@ -121,6 +121,51 @@ class TestTagView(TestCase):
         self.run_reconcile()
         self.assertEqual((self.view / self.name).read_bytes(), self.source.read_bytes())
 
+    def test_renaming_only_the_case_works(self):
+        self.run_reconcile()
+        self.folders = ["Banks", "Banks/REVOLUT"]
+        name = "Banks/REVOLUT/RECHNUNG [1].pdf"
+        self.run_reconcile({name: {"kind": "linux", "target": self.target}})
+        self.assertEqual(
+            sorted(path.name for path in (self.view / "Banks").iterdir()),
+            ["REVOLUT"],
+        )
+        self.assertEqual((self.view / name).read_bytes(), b"original document")
+
+    def test_only_empty_managed_folders_are_removed(self):
+        self.folders = ["Banks", "Banks/Revolut", "Old", "Old/Deep"]
+        self.run_reconcile()
+        (self.view / "Own").mkdir()
+        (self.view / "Banks" / "notes.txt").touch()
+        self.folders = []
+        self.run_reconcile({})
+        self.assertEqual(
+            sorted(path.name for path in self.view.iterdir()),
+            [MANIFEST, "Banks", "Own"],
+        )
+        (self.view / "Banks" / "notes.txt").unlink()
+        self.run_reconcile({})
+        self.assertFalse((self.view / "Banks").exists())
+        self.assertTrue((self.view / "Own").exists())
+
+    def test_case_rename_does_not_hide_foreign_files(self):
+        self.run_reconcile()
+        (self.view / "Banks" / "Revolut" / "notes.txt").touch()
+        self.folders = ["Banks", "Banks/REVOLUT"]
+        with self.assertRaisesRegex(ValueError, "collision"):
+            self.run_reconcile({})
+        self.assertTrue((self.view / self.name).is_symlink())
+
+    def test_manifest_without_folders_is_accepted(self):
+        self.run_reconcile()
+        path = self.view / MANIFEST
+        state = json.loads(path.read_text(encoding="utf-8"))
+        del state["folders"]
+        path.write_text(json.dumps(state), encoding="utf-8")
+        self.run_reconcile()
+        state = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(state["folders"], self.folders)
+
     def test_deepest_policy_preserves_independent_branches(self):
         parents = {1: None, 2: 1, 3: 1, 4: None, 5: 2}
         assigned = {1, 2, 3, 4, 5}
