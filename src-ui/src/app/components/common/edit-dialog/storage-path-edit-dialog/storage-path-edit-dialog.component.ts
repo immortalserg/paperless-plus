@@ -1,5 +1,5 @@
 import { AsyncPipe, NgTemplateOutlet } from '@angular/common'
-import { Component, OnDestroy, inject, signal } from '@angular/core'
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core'
 import {
   FormControl,
   FormGroup,
@@ -21,11 +21,14 @@ import {
   takeUntil,
   tap,
 } from 'rxjs'
-import { EditDialogComponent } from 'src/app/components/common/edit-dialog/edit-dialog.component'
+import {
+  EditDialogComponent,
+  EditDialogMode,
+} from 'src/app/components/common/edit-dialog/edit-dialog.component'
 import { Document } from 'src/app/data/document'
 import { FILTER_SIMPLE_TITLE } from 'src/app/data/filter-rule-type'
 import { DEFAULT_MATCHING_ALGORITHM } from 'src/app/data/matching-model'
-import { StoragePath } from 'src/app/data/storage-path'
+import { StoragePath, withFolderPaths } from 'src/app/data/storage-path'
 import { IfOwnerDirective } from 'src/app/directives/if-owner.directive'
 import { DocumentService } from 'src/app/services/rest/document.service'
 import { StoragePathService } from 'src/app/services/rest/storage-path.service'
@@ -58,7 +61,7 @@ import { TextAreaComponent } from '../../input/textarea/textarea.component'
 })
 export class StoragePathEditDialogComponent
   extends EditDialogComponent<StoragePath>
-  implements OnDestroy
+  implements OnInit, OnDestroy
 {
   readonly storagePaths = signal<StoragePath[]>([])
 
@@ -79,8 +82,21 @@ export class StoragePathEditDialogComponent
     this.settingsService = inject(SettingsService)
     this.initPathObservables()
     this.service.listAll().subscribe((result) => {
-      this.storagePaths.set(result.results)
+      this.storagePaths.set(withFolderPaths(result.results))
     })
+  }
+
+  override ngOnInit(): void {
+    super.ngOnInit()
+    // A subfolder starts with its parent's owner, otherwise a private folder
+    // inside a shared one would silently be excluded from folder imports.
+    if (this.dialogMode() === EditDialogMode.CREATE && this.object?.parent) {
+      const permissions = this.objectForm.get('permissions_form')
+      permissions.setValue({
+        ...permissions.value,
+        owner: this.object.owner ?? null,
+      })
+    }
   }
 
   getCreateTitle() {

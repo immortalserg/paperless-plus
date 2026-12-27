@@ -1,6 +1,7 @@
 import difflib
 import logging
 import re
+from collections import Counter
 from typing import TypeVar
 
 from django.contrib.auth.models import User
@@ -97,7 +98,26 @@ def match_storage_paths_by_name(
     names: list[str],
     user: User | None,
 ) -> list[StoragePath]:
-    return _match_by_name(names, user, StoragePath, "view_storagepath")
+    return _match_by_name(
+        unambiguous_storage_path_names(names, user),
+        user,
+        StoragePath,
+        "view_storagepath",
+    )
+
+
+def unambiguous_storage_path_names(names: list[str], user: User | None) -> list[str]:
+    """
+    Drop names shared by several folders. Folder names are only unique among
+    siblings, so a bare name like "2026" must not pick an arbitrary branch.
+    """
+    visible = StoragePath.objects.filter(
+        pk__in=permitted_object_ids(user, StoragePath, "view_storagepath"),
+    )
+    counts = Counter(
+        _normalize(name) for name in visible.values_list("name", flat=True)
+    )
+    return [name for name in names if not name or counts[_normalize(name)] < 2]
 
 
 def _normalize(s: str) -> str:

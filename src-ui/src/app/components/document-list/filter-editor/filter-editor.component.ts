@@ -83,6 +83,7 @@ import {
   NEGATIVE_NULL_FILTER_VALUE,
 } from 'src/app/data/filter-rule-type'
 import { SelectionData, SelectionDataItem } from 'src/app/data/results'
+import { withFolderPaths } from 'src/app/data/storage-path'
 import {
   PermissionAction,
   PermissionType,
@@ -1264,7 +1265,7 @@ export class FilterEditorComponent
     ) {
       this.loadingCountTotal++
       this.storagePathService.listAll().subscribe((result) => {
-        this.storagePathSelectionModel.items = result.results
+        this.storagePathSelectionModel.items = withFolderPaths(result.results)
         this.maybeCompleteLoading()
       })
     }

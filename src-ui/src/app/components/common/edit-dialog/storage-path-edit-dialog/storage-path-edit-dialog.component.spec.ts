@@ -130,4 +130,17 @@ describe('StoragePathEditDialogComponent', () => {
     fixture.detectChanges()
     expect(testSpy).toHaveBeenCalled()
   })
+
+  it('should start subfolders with the owner of their parent', () => {
+    component.dialogMode.set(EditDialogMode.CREATE)
+    component.object = { parent: 1, owner: null } as any
+    component.ngOnInit()
+    expect(component.objectForm.value.permissions_form.owner).toBeNull()
+    component.object = { parent: 1, owner: 5 } as any
+    component.ngOnInit()
+    expect(component.objectForm.value.permissions_form.owner).toEqual(5)
+    component.object = undefined
+    component.ngOnInit()
+    expect(component.objectForm.value.permissions_form.owner).toEqual(99)
+  })
 })

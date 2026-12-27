@@ -20,6 +20,9 @@ from typing import TypedDict
 from django.conf import settings
 
 from documents.models import Document
+from documents.tag_view import MANIFEST
+from documents.tag_view import matches
+from documents.tag_view import read_manifest
 from documents.utils import IterWrapper
 from documents.utils import compute_checksum
 from documents.utils import identity
@@ -156,6 +159,24 @@ class SanityCheckFailedException(Exception):
 # ---------------------------------------------------------------------------
 
 
+def _managed_tag_view_files() -> set[Path]:
+    """Shortcuts and manifests which document_tag_view owns are not orphans."""
+    managed: set[Path] = set()
+    for manifest in Path(settings.MEDIA_ROOT).glob(f"**/{MANIFEST}"):
+        view = manifest.parent
+        try:
+            managed |= {
+                (view / name).resolve()
+                for name, entry in read_manifest(view).items()
+                if entry["kind"] == "windows" and matches(view / name, entry)
+            }
+        except (KeyError, OSError, TypeError, ValueError):
+            logger.warning("Ignoring unreadable tag view manifest %s", manifest)
+            continue
+        managed.add(manifest.resolve())
+    return managed
+
+
 def _build_present_files() -> set[Path]:
     """Collect all files in MEDIA_ROOT, excluding directories and ignorable files."""
     present_files = {
@@ -166,6 +187,7 @@ def _build_present_files() -> set[Path]:
 
     lockfile = Path(settings.MEDIA_LOCK).resolve()
     present_files.discard(lockfile)
+    present_files -= _managed_tag_view_files()
 
     general_config = GeneralConfig()
     app_logo = general_config.app_logo or settings.APP_LOGO

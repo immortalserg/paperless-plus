@@ -1437,6 +1437,51 @@ don't exist yet.
 
     Defaults to false.
 
+#### [`PAPERLESS_PLUS_CONSUME_STORAGE_PATHS=<bool>`](#PAPERLESS_PLUS_CONSUME_STORAGE_PATHS) {#PAPERLESS_PLUS_CONSUME_STORAGE_PATHS}
+
+: Assign the storage path from the folder a file was dropped into, e.g.
+`<CONSUMPTION_DIR>/Medical/2026/file.pdf`. The folders are created automatically.
+Files in unknown folders are left in place and a warning is logged.
+
+    Only storage paths without an owner, inside parents without an owner, are used.
+
+    PAPERLESS_CONSUMER_RECURSIVE must be enabled for this to work.
+
+    Defaults to false.
+
+#### [`PAPERLESS_PLUS_CONSUME_TAG_PATHS=<bool>`](#PAPERLESS_PLUS_CONSUME_TAG_PATHS) {#PAPERLESS_PLUS_CONSUME_TAG_PATHS}
+
+: Assign tags from the folder hierarchy below `<CONSUMPTION_DIR>/by-tags/`.
+Only tags without an owner, inside parents without an owner, are used.
+
+    PAPERLESS_CONSUMER_RECURSIVE must be enabled for this to work.
+
+    Defaults to false.
+
+#### [`PAPERLESS_PLUS_CONSUME_TAG_MODE=<str>`](#PAPERLESS_PLUS_CONSUME_TAG_MODE) {#PAPERLESS_PLUS_CONSUME_TAG_MODE}
+
+: `all` assigns every tag of the folder hierarchy, `leaf` only the last one.
+
+    Defaults to all.
+
+#### [`PAPERLESS_PLUS_HIERARCHICAL_STORAGE=<bool>`](#PAPERLESS_PLUS_HIERARCHICAL_STORAGE) {#PAPERLESS_PLUS_HIERARCHICAL_STORAGE}
+
+: Store files below a directory for their storage path, including the storage
+path's own name. When disabled, only the names of its parent storage paths are added.
+
+    After changing this, existing files stay where they are until they are next updated.
+    To move all of them, preview the changes with "Analyze storage" and then run
+    "Synchronize storage" on the storage paths page. Back up the media directory first.
+
+    Defaults to false.
+
+#### [`PAPERLESS_PLUS_UNFILED=<bool>`](#PAPERLESS_PLUS_UNFILED) {#PAPERLESS_PLUS_UNFILED}
+
+: Store documents without a storage path below the directory `unfiled`.
+Existing files are moved as described for PAPERLESS_PLUS_HIERARCHICAL_STORAGE.
+
+    Defaults to false.
+
 #### [`PAPERLESS_CONSUMER_IGNORE_PATTERNS=<json>`](#PAPERLESS_CONSUMER_IGNORE_PATTERNS) {#PAPERLESS_CONSUMER_IGNORE_PATTERNS}
 
 : Additional regex patterns for files to ignore in the consumption directory. Patterns are matched against filenames only (not full paths)

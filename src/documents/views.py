@@ -38,6 +38,7 @@ from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connections
+from django.db import transaction
 from django.db.migrations.loader import MigrationLoader
 from django.db.migrations.recorder import MigrationRecorder
 from django.db.models import Avg
@@ -256,6 +257,7 @@ from documents.signals import document_updated
 from documents.tasks import build_share_link_bundle
 from documents.tasks import consume_file
 from documents.tasks import empty_trash
+from documents.tasks import expire_pending_storage_syncs
 from documents.tasks import llmindex_index
 from documents.tasks import sanity_check
 from documents.tasks import synchronize_storage
@@ -4239,6 +4241,33 @@ class BulkDownloadView(DocumentSelectionMixin, GenericAPIView[Any]):
         )
 
 
+_SUBFOLDERS_ERROR = _("Move or delete the subfolders of this folder first.")
+
+
+def _delete_storage_folders(folders: QuerySet[StoragePath]) -> None:
+    """Delete folders bottom-up; refuse to orphan subfolders left outside."""
+    remaining = set(folders.values_list("pk", flat=True))
+    if (
+        StoragePath.objects.filter(parent_id__in=remaining)
+        .exclude(pk__in=remaining)
+        .exists()
+    ):
+        raise ValidationError({"error": _SUBFOLDERS_ERROR})
+    with transaction.atomic():
+        while remaining:
+            parents = set(
+                StoragePath.objects.filter(pk__in=remaining).values_list(
+                    "parent_id",
+                    flat=True,
+                ),
+            )
+            leaves = remaining - parents
+            if not leaves:
+                raise ValidationError({"error": _SUBFOLDERS_ERROR})
+            StoragePath.objects.filter(pk__in=leaves).delete()
+            remaining -= leaves
+
+
 @extend_schema_view(
     **generate_object_with_permissions_schema(StoragePathSerializer),
     test=extend_schema(
@@ -4302,8 +4331,14 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
         ):
             raise ValidationError({"confirm": "Explicit confirmation is required."})
         output = StringIO()
+        skipped = StringIO()
         try:
-            call_command("document_consume_tree", apply=apply, stdout=output)
+            call_command(
+                "document_consume_tree",
+                apply=apply,
+                stdout=output,
+                stderr=skipped,
+            )
         except (CommandError, OSError) as exc:
             raise ValidationError({"consume_tree": str(exc)}) from exc
         return Response(
@@ -4311,6 +4346,7 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
                 "enabled": enabled,
                 "recursive": settings.CONSUMER_RECURSIVE,
                 "folders": output.getvalue().splitlines(),
+                "skipped": skipped.getvalue().splitlines(),
             },
         )
 
@@ -4367,6 +4403,7 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
     def storage_sync_status(self, request):
         if not request.user.is_superuser:
             raise PermissionDenied
+        expire_pending_storage_syncs()
         task_id = request.query_params.get("task_id", "")
         run = StorageSyncRun.objects.filter(task_id=task_id).first()
         if run is None:
@@ -4395,6 +4432,7 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
     def storage_sync_history(self, request):
         if not request.user.is_superuser:
             raise PermissionDenied
+        expire_pending_storage_syncs()
         runs = StorageSyncRun.objects.order_by("-created").values(
             "task_id",
             "state",
@@ -4436,6 +4474,8 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
         using it require a rename/move
         """
         instance = self.get_object()
+        if instance.children.exists():
+            raise ValidationError({"error": _SUBFOLDERS_ERROR})
         doc_ids = [doc.id for doc in instance.documents.all()]
 
         # perform the deletion so renaming/moving can happen
@@ -5568,7 +5608,10 @@ class BulkEditObjectsView(PassUserMixin):
                 )
 
         elif operation == "delete":
-            objs.delete()
+            if object_type == "storage_paths":
+                _delete_storage_folders(objs)
+            else:
+                objs.delete()
 
         return Response({"result": "OK"})
 

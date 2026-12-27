@@ -16,10 +16,14 @@ from documents.management.commands.document_consumer import _storage_from_path
 from documents.models import StoragePath
 from documents.models import Tag
 
+CONSUMER = "documents.management.commands.document_consumer"
+
 
 class TestConsumeStoragePaths(TestCase):
     def setUp(self):
         super().setUp()
+        # The consumer drops stale connections, which would end the test transaction
+        self.enterContext(patch(f"{CONSUMER}.db.close_old_connections"))
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
@@ -77,6 +81,8 @@ class TestConsumeStoragePaths(TestCase):
 class TestConsumeTreeRefresh(TestCase):
     def setUp(self):
         super().setUp()
+        # The consumer drops stale connections, which would end the test transaction
+        self.enterContext(patch(f"{CONSUMER}.db.close_old_connections"))
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()

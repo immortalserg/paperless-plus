@@ -26,7 +26,7 @@ import {
   MATCH_AUTO,
   MATCH_NONE,
 } from 'src/app/data/matching-model'
-import { StoragePath } from 'src/app/data/storage-path'
+import { StoragePath, withFolderPaths } from 'src/app/data/storage-path'
 import { SETTINGS_KEYS } from 'src/app/data/ui-settings'
 import { Workflow } from 'src/app/data/workflow'
 import {
@@ -545,7 +545,7 @@ export class WorkflowEditDialogComponent
   )
   readonly storagePaths = toSignal(
     this.storagePathService.listAll().pipe(
-      map((result) => result.results),
+      map((result) => withFolderPaths(result.results)),
       catchError((error) => this.handleRelatedObjectLoadError(error))
     ),
     { initialValue: undefined as StoragePath[] }

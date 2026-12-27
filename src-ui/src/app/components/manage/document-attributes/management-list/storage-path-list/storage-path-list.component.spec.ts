@@ -4,8 +4,8 @@ import { provideHttpClientTesting } from '@angular/common/http/testing'
 import { ComponentFixture, TestBed } from '@angular/core/testing'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { NgbPaginationModule } from '@ng-bootstrap/ng-bootstrap'
-import { of } from 'rxjs'
-import { StoragePath } from 'src/app/data/storage-path'
+import { of, throwError } from 'rxjs'
+import { StoragePath, withFolderPaths } from 'src/app/data/storage-path'
 import { IfPermissionsDirective } from 'src/app/directives/if-permissions.directive'
 import { SortableDirective } from 'src/app/directives/sortable.directive'
 import { StoragePathService } from 'src/app/services/rest/storage-path.service'
@@ -78,5 +78,159 @@ describe('StoragePathListComponent', () => {
     expect(component.extraColumns[0].valueFn(path)).toEqual(
       `${'a'.repeat(49)}...`
     )
+  })
+
+  describe('folder tree', () => {
+    const folders: StoragePath[] = [
+      { id: 1, name: 'Medical', parent: null, owner: null },
+      { id: 2, name: '2026', parent: 1 },
+      { id: 3, name: 'Finance', parent: null },
+      { id: 4, name: 'CNS', parent: 2 },
+    ]
+    const dragEvent = () =>
+      ({ preventDefault: jest.fn(), dataTransfer: null }) as any
+
+    beforeEach(() => {
+      component.folderTree.set(folders)
+      component.treeMode.set(true)
+      jest.spyOn(component, 'userCanEdit').mockReturnValue(true)
+    })
+
+    it('should order, indent and collapse folders', () => {
+      expect(component.visibleFolders().map((f) => f.id)).toEqual([1, 2, 4, 3])
+      expect(folders.map((f) => component.getRowDepth(f))).toEqual([0, 1, 0, 2])
+      expect(component.hasChildren(folders[0])).toBeTruthy()
+      expect(component.hasChildren(folders[2])).toBeFalsy()
+      component.toggleFolder(1)
+      expect(component.visibleFolders().map((f) => f.id)).toEqual([1, 3])
+      component.toggleFolder(1)
+      expect(component.visibleFolders()).toHaveLength(4)
+    })
+
+    it('should only accept valid drop targets', () => {
+      const openSpy = jest
+        .spyOn(component, 'openEditDialog')
+        .mockImplementation(() => {})
+      component.startFolderDrag(dragEvent(), folders[0])
+      expect(component.canMoveFolder(1)).toBeFalsy()
+      expect(component.canMoveFolder(4)).toBeFalsy()
+      expect(component.canMoveFolder(null)).toBeFalsy()
+      component.dropFolder(dragEvent(), 4)
+      expect(openSpy).not.toHaveBeenCalled()
+      component.dropFolder(dragEvent(), 3)
+      expect(openSpy).toHaveBeenCalledWith({ ...folders[0], parent: 3 })
+      expect(component.draggedFolder()).toBeNull()
+    })
+
+    it('should not drag folders which cannot be edited', () => {
+      jest.spyOn(component, 'userCanEdit').mockReturnValue(false)
+      const event = dragEvent()
+      component.startFolderDrag(event, folders[0])
+      expect(event.preventDefault).toHaveBeenCalled()
+      expect(component.draggedFolder()).toBeNull()
+    })
+  })
+
+  describe('administration', () => {
+    beforeEach(() => {
+      jest.spyOn(component, 'canAnalyzeStorage').mockReturnValue(true)
+    })
+
+    it('should list folders skipped by folder imports', () => {
+      const spy = jest.spyOn(storagePathService, 'consumeTree').mockReturnValue(
+        of({
+          enabled: true,
+          recursive: true,
+          folders: ['Medical'],
+          skipped: ['Private/2026'],
+        })
+      )
+      component.loadConsumeTree(true)
+      expect(spy).not.toHaveBeenCalled()
+      component.loadConsumeTree()
+      fixture.detectChanges()
+      expect(fixture.nativeElement.textContent).toContain('Private/2026')
+      component.consumeTreeConfirmed.set(true)
+      component.loadConsumeTree(true)
+      expect(spy).toHaveBeenLastCalledWith(true)
+      spy.mockReturnValue(
+        throwError(() => ({ error: { consume_tree: 'Ambiguous' } }))
+      )
+      component.loadConsumeTree()
+      expect(component.consumeTreeError()).toEqual('Ambiguous')
+    })
+
+    it('should synchronize after confirmation and stop polling when done', () => {
+      jest.useFakeTimers()
+      const syncSpy = jest
+        .spyOn(storagePathService, 'synchronizeStorage')
+        .mockReturnValue(of({ task_id: 'abc' }))
+      const statusSpy = jest
+        .spyOn(storagePathService, 'storageSyncStatus')
+        .mockReturnValueOnce(of({ state: 'PROGRESS' }))
+        .mockReturnValue(of({ state: 'SUCCESS' }))
+      component.synchronizeStorage()
+      expect(syncSpy).not.toHaveBeenCalled()
+      component.syncConfirmed.set(true)
+      component.synchronizeStorage()
+      jest.advanceTimersByTime(10000)
+      expect(statusSpy).toHaveBeenCalledTimes(2)
+      expect(component.syncStatus().state).toEqual('SUCCESS')
+      jest.useRealTimers()
+    })
+
+    it('should show history and offer retry only for runs with documents', () => {
+      const run = {
+        task_id: 'abc',
+        state: 'INTERRUPTED',
+        created: '2026-12-27T00:00:00Z',
+        finished: null,
+        total: 0,
+        processed: 0,
+        skipped: 0,
+        errors: 0,
+      }
+      const page = { count: 1, next: null, previous: null }
+      jest
+        .spyOn(storagePathService, 'storageSyncHistory')
+        .mockReturnValue(of({ ...page, results: [run] }))
+      jest
+        .spyOn(storagePathService, 'storageSyncEntries')
+        .mockReturnValue(of({ ...page, results: [] }))
+      component.loadHistory()
+      component.loadEntries(run)
+      fixture.detectChanges()
+      expect(fixture.nativeElement.textContent).toContain('INTERRUPTED')
+      expect(fixture.nativeElement.textContent).not.toContain('Retry failed')
+      component.loadEntries({ ...run, total: 2 })
+      fixture.detectChanges()
+      expect(fixture.nativeElement.textContent).toContain('Retry failed')
+    })
+
+    it('should parse the storage plan and report failures', () => {
+      const spy = jest
+        .spyOn(storagePathService, 'storagePlan')
+        .mockReturnValue(of('{"document_id":1,"status":"move"}\n'))
+      component.analyzeStorage()
+      expect(component.storagePlan()).toHaveLength(1)
+      spy.mockReturnValue(of('not json'))
+      component.analyzeStorage()
+      expect(component.storagePlanError()).toBeTruthy()
+    })
+  })
+
+  it('should show full folder paths without changing the originals', () => {
+    const folders: StoragePath[] = [
+      { id: 1, name: 'Medical' },
+      { id: 2, name: '2026', parent: 1 },
+      { id: 3, name: 'Hidden parent', parent: 99 },
+    ]
+    expect(withFolderPaths(folders).map((f) => f.name)).toEqual([
+      'Medical',
+      'Medical / 2026',
+      'Hidden parent',
+    ])
+    expect(folders[1].name).toEqual('2026')
+    expect(withFolderPaths(undefined)).toBeUndefined()
   })
 })

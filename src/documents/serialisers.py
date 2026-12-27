@@ -182,6 +182,10 @@ class DocumentUpdateFieldsModelSerializer(DynamicFieldsModelSerializer):
 # an owner and match rules. A comment, not a docstring, so it stays out of the
 # API schema descriptions of every serializer built on it.
 class MatchRuleSerializer(serializers.ModelSerializer[Any]):
+    def uniqueness_scope(self, attrs: dict[str, Any], instance=None) -> dict[str, Any]:
+        # Extra filters for models whose names are only unique within a scope
+        return {}
+
     def validate(self, attrs: dict[str, Any]) -> dict[str, Any]:
         # TODO: remove pending https://github.com/encode/django-rest-framework/issues/7173
         name = attrs.get("name", getattr(self.instance, "name", None))
@@ -196,6 +200,7 @@ class MatchRuleSerializer(serializers.ModelSerializer[Any]):
         if ("name" in attrs or "owner" in attrs) and self.Meta.model.objects.filter(
             name=name,
             owner=owner,
+            **self.uniqueness_scope(attrs, self.instance),
         ).exclude(pk=pk).exists():
             raise serializers.ValidationError(
                 {"error": "Object violates owner / name unique constraint"},
@@ -455,9 +460,15 @@ class OwnedObjectSerializer(
                 if instance
                 else self.Meta.model.objects.all()
             )
+            scope = (
+                self.uniqueness_scope(validated_data, instance)
+                if isinstance(self, MatchRuleSerializer)
+                else {}
+            )
             not_unique = objects.filter(
                 owner=validated_data["owner"],
                 name=name,
+                **scope,
             ).exists()
             if not_unique:
                 raise serializers.ValidationError(
@@ -2594,12 +2605,28 @@ class StoragePathSerializer(MatchingModelSerializer, OwnedObjectSerializer):
             "set_permissions",
         )
 
+    def uniqueness_scope(self, attrs, instance=None):
+        return {"parent": attrs.get("parent", getattr(instance, "parent", None))}
+
     def validate(self, attrs):
         attrs = super().validate(attrs)
         if "parent" not in attrs:
             return attrs
 
         parent = attrs["parent"]
+        if (
+            self.instance is not None
+            and StoragePath.objects.filter(
+                name=attrs.get("name", self.instance.name),
+                owner=attrs.get("owner", self.instance.owner),
+                parent=parent,
+            )
+            .exclude(pk=self.instance.pk)
+            .exists()
+        ):
+            raise serializers.ValidationError(
+                {"parent": _("The target folder already contains this name.")},
+            )
         if parent is None:
             return attrs
 

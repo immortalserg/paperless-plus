@@ -64,7 +64,7 @@ import {
   FILTER_STORAGE_PATH,
 } from 'src/app/data/filter-rule-type'
 import { ObjectWithId } from 'src/app/data/object-with-id'
-import { StoragePath } from 'src/app/data/storage-path'
+import { StoragePath, withFolderPaths } from 'src/app/data/storage-path'
 import { Tag } from 'src/app/data/tag'
 import { SETTINGS_KEYS, SuggestionSource } from 'src/app/data/ui-settings'
 import { User } from 'src/app/data/user'
@@ -849,7 +849,9 @@ export class DocumentDetailComponent
       this.storagePathService
         .listAll()
         .pipe(first(), takeUntil(this.unsubscribeNotifier))
-        .subscribe((result) => this.storagePaths.set(result.results))
+        .subscribe((result) =>
+          this.storagePaths.set(withFolderPaths(result.results))
+        )
     }
     if (
       this.permissionsService.currentUserCan(
@@ -1275,7 +1277,7 @@ export class DocumentDetailComponent
       )
       .pipe(takeUntil(this.unsubscribeNotifier))
       .subscribe(({ newStoragePath, storagePaths }) => {
-        this.storagePaths.set(storagePaths.results)
+        this.storagePaths.set(withFolderPaths(storagePaths.results))
         this.documentForm.get('storage_path').setValue(newStoragePath.id)
         this.documentForm.get('storage_path').markAsDirty()
       })

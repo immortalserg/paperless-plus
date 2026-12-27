@@ -90,7 +90,7 @@ Initial implementation will not guarantee pixel-perfect typography, complex form
 
 ## Current development prerequisite
 
-The existing `feature/auto-metadata` PR has passed backend, frontend and Docker CI but **lint failed** (Prettier and Ruff auto-format/auto-fix). Fix the lint gate before merging; add proper native Auto Metadata functional tests for API/workflow behavior.
+Merge the `feature/auto-metadata` PR before starting. All CI checks, including lint, must pass.
 
 ## Hierarchical storage and linked-document synchronization
 
@@ -146,6 +146,8 @@ Recommend read-only SMB access to managed documents and tags, with a separate wr
 - Set `PAPERLESS_CONSUMER_RECURSIVE=true` and enable `PAPERLESS_PLUS_CONSUME_STORAGE_PATHS=true` and/or `PAPERLESS_PLUS_CONSUME_TAG_PATHS=true` as needed.
 - Enabled trees are created when the consumer starts, during its periodic rescan (normally every five minutes), and after committed storage path or tag changes.
 - Tag routing uses `consume/by-tags/<parent>/<child>/`. Only global tags are included.
+- Storage paths and tags which have an owner, or an ancestor with an owner, are skipped. The storage paths page lists them in the import folder preview.
+- Folder names are unique among siblings: `Medical/2026` and `Finance/2026` can coexist.
 - `PAPERLESS_PLUS_CONSUME_TAG_MODE=all` (default) assigns every tag in the folder hierarchy. Set `PAPERLESS_PLUS_CONSUME_TAG_MODE=leaf` to assign only the final folder's tag, without automatically adding its ancestors from that route. Both modes validate the complete hierarchy.
 - This setting applies only when hierarchical tag ingestion is enabled, and only to new folder imports. API, inbox tags, matching, workflows, and subsequent manual edits or hierarchy changes retain native Paperless behavior and may independently assign ancestors. Invalid mode values leave files unqueued for correction.
 - Automatic refresh creates missing folders only. Renamed or deleted paths are not removed, moved, or cleared automatically; move pending files to a valid path before removing obsolete folders manually.

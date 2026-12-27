@@ -11,6 +11,16 @@
           <li>{{ folder }}</li>
         }
       </ul>
+      @if (tree.skipped?.length) {
+        <div class="alert alert-info mt-2">
+          <div i18n>These folders have an owner, or are inside a folder that has one, so they are not used for import. Clear the owner to include them.</div>
+          <ul class="mb-0">
+            @for (folder of tree.skipped; track folder) {
+              <li>{{ folder }}</li>
+            }
+          </ul>
+        </div>
+      }
       <label class="form-check">
         <input type="checkbox" class="form-check-input" [ngModel]="consumeTreeConfirmed()" (ngModelChange)="consumeTreeConfirmed.set($event)" />
         <span class="form-check-label" i18n>Create missing import folders</span>
@@ -101,7 +111,7 @@
     </label>
     <button type="button" class="btn btn-outline-warning" [disabled]="!syncConfirmed() || syncSubmitting() || !!syncTaskId()" (click)="synchronizeStorage()" i18n>Synchronize storage</button>
     @if (selectedRun(); as run) {
-      @if (['SUCCESS', 'FAILURE', 'INTERRUPTED'].includes(run.state) && (run.errors > 0 || run.state !== 'SUCCESS')) {
+      @if (['SUCCESS', 'FAILURE', 'INTERRUPTED'].includes(run.state) && (run.errors > 0 || (run.state !== 'SUCCESS' && run.total > 0))) {
         <button type="button" class="btn btn-outline-warning ms-2" [disabled]="!syncConfirmed() || syncSubmitting() || !!syncTaskId()" (click)="synchronizeStorage(run.task_id)" i18n>Retry failed documents</button>
       }
     }
@@ -197,7 +207,7 @@
         </button>
         <pngx-bs-icon name="folder"></pngx-bs-icon>
         <button type="button" class="btn btn-link text-start" [disabled]="!userCanEdit(folder)" (click)="openEditDialog(folder)">{{folder.name}}</button>
-        <button type="button" class="btn btn-sm btn-outline-secondary" *pngxIfPermissions="{ action: PermissionAction.Add, type: permissionType }" (click)="openCreateDialog({ parent: folder.id })" i18n-title title="Create subfolder">
+        <button type="button" class="btn btn-sm btn-outline-secondary" *pngxIfPermissions="{ action: PermissionAction.Add, type: permissionType }" (click)="openCreateDialog({ parent: folder.id, owner: folder.owner })" i18n-title title="Create subfolder">
           <pngx-bs-icon name="folder-plus"></pngx-bs-icon>
           <span class="visually-hidden" i18n>Create subfolder</span>
         </button>

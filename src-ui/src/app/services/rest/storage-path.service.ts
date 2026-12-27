@@ -7,6 +7,7 @@ export interface ConsumeTree {
   enabled: boolean
   recursive: boolean
   folders: string[]
+  skipped: string[]
 }
 
 export interface StorageSyncStatus {

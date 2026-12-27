@@ -26,6 +26,7 @@ import { BulkOperationResponse } from 'src/app/data/bulk-operation'
 import { CustomField } from 'src/app/data/custom-field'
 import { MatchingModel } from 'src/app/data/matching-model'
 import { SelectionDataItem } from 'src/app/data/results'
+import { withFolderPaths } from 'src/app/data/storage-path'
 import { SETTINGS_KEYS } from 'src/app/data/ui-settings'
 import { Workflow } from 'src/app/data/workflow'
 import { WorkflowTriggerType } from 'src/app/data/workflow-trigger'
@@ -245,7 +246,10 @@ export class BulkEditorComponent
         .listAll()
         .pipe(first())
         .subscribe(
-          (result) => (this.storagePathsSelectionModel.items = result.results)
+          (result) =>
+            (this.storagePathsSelectionModel.items = withFolderPaths(
+              result.results
+            ))
         )
     }
     if (
@@ -918,7 +922,9 @@ export class BulkEditorComponent
       )
       .pipe(takeUntil(this.unsubscribeNotifier))
       .subscribe(({ newStoragePath, storagePaths }) => {
-        this.storagePathsSelectionModel.items = storagePaths.results
+        this.storagePathsSelectionModel.items = withFolderPaths(
+          storagePaths.results
+        )
         this.storagePathsSelectionModel.toggle(newStoragePath.id)
       })
     return modal

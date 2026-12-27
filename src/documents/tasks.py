@@ -93,6 +93,21 @@ if settings.AUDIT_LOG_ENABLED:
 logger = logging.getLogger("paperless.tasks")
 
 
+STORAGE_SYNC_PENDING_LIMIT = datetime.timedelta(hours=1)
+
+
+def expire_pending_storage_syncs() -> None:
+    """
+    Close runs whose task was lost before a worker picked it up. A task which was
+    merely delayed reopens its run when it starts.
+    """
+    now = timezone.now()
+    StorageSyncRun.objects.filter(
+        state="PENDING",
+        created__lt=now - STORAGE_SYNC_PENDING_LIMIT,
+    ).update(state="INTERRUPTED", finished=now)
+
+
 @shared_task(bind=True)
 def synchronize_storage(self, retry_task_id: str | None = None) -> dict[str, int]:
     """Reconcile active document paths using the existing locked file mover."""
@@ -145,8 +160,9 @@ def _synchronize_storage(task, retry_task_id: str | None = None) -> dict[str, in
     )
     run, _ = StorageSyncRun.objects.get_or_create(task_id=task.request.id)
     run.state = "STARTED"
+    run.finished = None
     run.total = len(ids)
-    run.save(update_fields=["state", "total"])
+    run.save(update_fields=["state", "finished", "total"])
     processed = 0
     skipped = 0
     errors = 0

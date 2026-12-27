@@ -31,6 +31,7 @@ def refresh_consume_tree():
             apply=True,
             enabled_only=True,
             stdout=StringIO(),
+            stderr=StringIO(),
         )
     except Exception:
         logger.exception("Could not refresh consumption directory tree.")

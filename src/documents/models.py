@@ -217,6 +217,29 @@ class StoragePath(MatchingModel):
     class Meta(MatchingModel.Meta):
         verbose_name = _("storage path")
         verbose_name_plural = _("storage paths")
+        # Names are unique among siblings, not globally. NULLs are distinct in
+        # unique constraints, so root and global folders need their own.
+        constraints = [
+            models.UniqueConstraint(
+                fields=["name", "owner", "parent"],
+                name="documents_storagepath_unique_name_owner_parent",
+            ),
+            models.UniqueConstraint(
+                fields=["name", "owner"],
+                condition=models.Q(parent__isnull=True),
+                name="documents_storagepath_unique_root_name_owner",
+            ),
+            models.UniqueConstraint(
+                fields=["name", "parent"],
+                condition=models.Q(owner__isnull=True),
+                name="documents_storagepath_unique_global_name_parent",
+            ),
+            models.UniqueConstraint(
+                fields=["name"],
+                condition=models.Q(owner__isnull=True, parent__isnull=True),
+                name="documents_storagepath_unique_global_root_name",
+            ),
+        ]
 
     def clean(self) -> None:
         super().clean()

@@ -24,6 +24,7 @@ from paperless_ai.matching import resolve_correspondent_ids
 from paperless_ai.matching import resolve_document_type_ids
 from paperless_ai.matching import resolve_storage_path_ids
 from paperless_ai.matching import resolve_tag_ids
+from paperless_ai.matching import unambiguous_storage_path_names
 
 logger = logging.getLogger("paperless.workflows.ai")
 
@@ -217,7 +218,7 @@ def apply_ai_suggestions_to_document(
 
     if should_set(AISuggestionField.STORAGE_PATH):
         choice = suggestions["storage_paths"]
-        names = choice["new_names"]
+        names = unambiguous_storage_path_names(choice["new_names"], owner)
         storage_path = resolve_object(
             StoragePath,
             names,

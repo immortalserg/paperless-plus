@@ -124,7 +124,10 @@ class TestTagView(TestCase):
     def test_deepest_policy_preserves_independent_branches(self):
         parents = {1: None, 2: 1, 3: 1, 4: None, 5: 2}
         assigned = {1, 2, 3, 4, 5}
-        self.assertEqual(selected_tags(assigned, parents, "deepest_assigned"), {3, 4, 5})
+        self.assertEqual(
+            selected_tags(assigned, parents, "deepest_assigned"),
+            {3, 4, 5},
+        )
         self.assertEqual(selected_tags(assigned, parents, "all_assigned"), assigned)
         self.assertEqual(selected_tags({1}, parents, "deepest_assigned"), {1})
 
