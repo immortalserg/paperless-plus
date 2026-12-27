@@ -19,6 +19,9 @@
               <li>{{ folder }}</li>
             }
           </ul>
+          @if (privateFolders().length) {
+            <button type="button" class="btn btn-sm btn-primary mt-2" (click)="openShareDialog(privateFolders())" i18n>Make storage folders shared</button>
+          }
         </div>
       }
       <label class="form-check">
@@ -207,6 +210,9 @@
         </button>
         <pngx-bs-icon name="folder"></pngx-bs-icon>
         <button type="button" class="btn btn-link text-start" [disabled]="!userCanEdit(folder)" (click)="openEditDialog(folder)">{{folder.name}}</button>
+        @if (canAnalyzeStorage() && ownedFolders(folder).length) {
+          <button type="button" class="badge text-bg-secondary border-0 ms-2" (click)="openShareDialog([folder]); $event.stopPropagation()" title="This folder or a parent has an owner, so it is not used for import. Click to make it shared." i18n-title i18n>Not for import</button>
+        }
         <button type="button" class="btn btn-sm btn-outline-secondary" *pngxIfPermissions="{ action: PermissionAction.Add, type: permissionType }" (click)="openCreateDialog({ parent: folder.id, owner: folder.owner })" i18n-title title="Create subfolder">
           <pngx-bs-icon name="folder-plus"></pngx-bs-icon>
           <span class="visually-hidden" i18n>Create subfolder</span>
@@ -309,6 +315,9 @@
         <div class="indicator"></div>
       }
       <button class="btn btn-link ms-0 ps-0 text-start" style="user-select: text;" [disabled]="!userCanEdit(object)" (click)="userCanEdit(object) ? openEditDialog(object) : null; $event.stopPropagation()">{{ object.name }}</button>
+      @if (canAnalyzeStorage() && ownedFolders(object).length) {
+        <button type="button" class="badge text-bg-secondary border-0 ms-2" (click)="openShareDialog([object]); $event.stopPropagation()" title="This folder or a parent has an owner, so it is not used for import. Click to make it shared." i18n-title i18n>Not for import</button>
+      }
     </td>
     <td class="d-none d-sm-table-cell">{{ getMatching(object) }}</td>
     <td>{{ getDocumentCount(object) }}</td>

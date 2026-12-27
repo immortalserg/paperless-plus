@@ -159,6 +159,24 @@ class TestStorageHierarchy(DirectoriesMixin, APITestCase):
         self.assertTrue((consume / "Medical" / "2026").is_dir())
         self.assertFalse((consume / "Private").exists())
 
+    @mock.patch.dict("os.environ", {"PAPERLESS_PLUS_CONSUME_STORAGE_PATHS": "true"})
+    def test_removing_the_owner_creates_the_import_folder(self):
+        private = StoragePath.objects.create(
+            name="Private",
+            path="x",
+            owner=self.user,
+        )
+        folder = Path(settings.CONSUMPTION_DIR) / "Private"
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.patch(
+                f"{URL}{private.pk}/",
+                {"id": private.pk, "owner": None},
+                format="json",
+            )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(response.data["owner"])
+        self.assertTrue(folder.is_dir())
+
     def test_managed_shortcuts_are_not_orphans(self):
         document = DocumentFactory(filename="a.pdf")
         document.tags.add(Tag.objects.create(name="Bills"))

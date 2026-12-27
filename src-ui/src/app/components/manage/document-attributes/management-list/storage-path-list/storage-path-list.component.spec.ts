@@ -3,12 +3,17 @@ import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http'
 import { provideHttpClientTesting } from '@angular/common/http/testing'
 import { ComponentFixture, TestBed } from '@angular/core/testing'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
-import { NgbPaginationModule } from '@ng-bootstrap/ng-bootstrap'
+import {
+  NgbModal,
+  NgbModalRef,
+  NgbPaginationModule,
+} from '@ng-bootstrap/ng-bootstrap'
 import { of, throwError } from 'rxjs'
 import { StoragePath, withFolderPaths } from 'src/app/data/storage-path'
 import { IfPermissionsDirective } from 'src/app/directives/if-permissions.directive'
 import { SortableDirective } from 'src/app/directives/sortable.directive'
 import { StoragePathService } from 'src/app/services/rest/storage-path.service'
+import { ToastService } from 'src/app/services/toast.service'
 import { PageHeaderComponent } from '../../../../common/page-header/page-header.component'
 import { StoragePathListComponent } from './storage-path-list.component'
 
@@ -158,6 +163,56 @@ describe('StoragePathListComponent', () => {
       )
       component.loadConsumeTree()
       expect(component.consumeTreeError()).toEqual('Ambiguous')
+    })
+
+    it('should mark private folders and make them shared', () => {
+      const folders: StoragePath[] = [
+        { id: 1, name: 'Medical', parent: null, owner: 3 },
+        { id: 2, name: '2026', parent: 1, owner: null },
+        { id: 3, name: 'Finance', parent: null, owner: 3 },
+        { id: 4, name: 'Shared', parent: null, owner: null },
+      ]
+      jest.spyOn(component, 'userCanEdit').mockReturnValue(true)
+      component.folderTree.set(folders)
+      component.treeMode.set(true)
+      fixture.detectChanges()
+      expect(
+        fixture.nativeElement.textContent.match(/Not for import/g)
+      ).toHaveLength(3)
+      expect(component.privateFolders()).toHaveLength(2)
+
+      let modal: NgbModalRef
+      TestBed.inject(NgbModal).activeInstances.subscribe(
+        (instances) => (modal = instances[instances.length - 1] ?? modal)
+      )
+      const reloadSpy = jest.spyOn(component, 'reloadData')
+      const treeSpy = jest
+        .spyOn(component, 'loadConsumeTree')
+        .mockImplementation(() => {})
+      const patchSpy = jest
+        .spyOn(storagePathService, 'patch')
+        .mockImplementation((folder) => of(folder))
+      component.openShareDialog([folders[1]])
+      expect(modal.componentInstance.messageBold).toEqual('Medical')
+      expect(patchSpy).not.toHaveBeenCalled()
+      component.consumeTree.set({
+        enabled: true,
+        recursive: true,
+        folders: [],
+        skipped: [],
+      })
+      modal.componentInstance.confirmClicked.emit()
+      expect(patchSpy.mock.calls).toEqual([[{ id: 1, owner: null }]])
+      expect(reloadSpy).toHaveBeenCalledTimes(1)
+      expect(treeSpy).toHaveBeenCalledTimes(1)
+
+      const toastSpy = jest.spyOn(TestBed.inject(ToastService), 'showError')
+      patchSpy.mockReturnValue(throwError(() => new Error('conflict')))
+      component.openShareDialog(component.privateFolders())
+      expect(modal.componentInstance.messageBold).toEqual('Medical, Finance')
+      modal.componentInstance.confirmClicked.emit()
+      expect(toastSpy).toHaveBeenCalled()
+      expect(reloadSpy).toHaveBeenCalledTimes(2)
     })
 
     it('should synchronize after confirmation and stop polling when done', () => {

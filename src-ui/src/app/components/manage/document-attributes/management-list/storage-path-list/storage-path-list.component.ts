@@ -4,13 +4,23 @@ import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { RouterModule } from '@angular/router'
 import {
   NgbDropdownModule,
+  NgbModal,
   NgbPaginationModule,
 } from '@ng-bootstrap/ng-bootstrap'
-import { exhaustMap, takeUntil, takeWhile, timer } from 'rxjs'
+import {
+  concatMap,
+  exhaustMap,
+  from,
+  takeUntil,
+  takeWhile,
+  timer,
+  toArray,
+} from 'rxjs'
 import { BootstrapIconComponent } from 'src/app/components/common/bootstrap-icon/bootstrap-icon.component'
+import { ConfirmDialogComponent } from 'src/app/components/common/confirm-dialog/confirm-dialog.component'
 import { StoragePathEditDialogComponent } from 'src/app/components/common/edit-dialog/storage-path-edit-dialog/storage-path-edit-dialog.component'
 import { FILTER_HAS_STORAGE_PATH_ANY } from 'src/app/data/filter-rule-type'
-import { StoragePath } from 'src/app/data/storage-path'
+import { StoragePath, withFolderPaths } from 'src/app/data/storage-path'
 import { IfPermissionsDirective } from 'src/app/directives/if-permissions.directive'
 import { SortableDirective } from 'src/app/directives/sortable.directive'
 import {
@@ -25,6 +35,7 @@ import {
   StorageSyncRun,
   StorageSyncStatus,
 } from 'src/app/services/rest/storage-path.service'
+import { ToastService } from 'src/app/services/toast.service'
 import { ManagementListComponent } from '../management-list.component'
 
 interface StoragePlanEntry {
@@ -57,6 +68,8 @@ interface StoragePlanEntry {
 export class StoragePathListComponent extends ManagementListComponent<StoragePath> {
   private readonly storageService = inject(StoragePathService)
   private readonly storagePermissions = inject(PermissionsService)
+  private readonly shareModal = inject(NgbModal)
+  private readonly shareToasts = inject(ToastService)
   readonly consumeTree = signal<ConsumeTree | null>(null)
   readonly consumeTreeLoading = signal(false)
   readonly consumeTreeError = signal('')
@@ -83,6 +96,73 @@ export class StoragePathListComponent extends ManagementListComponent<StoragePat
           this.consumeTreeLoading.set(false)
         },
       })
+  }
+
+  /** The folder and its ancestors which have an owner and so block its import. */
+  ownedFolders(folder: StoragePath): StoragePath[] {
+    const owned: StoragePath[] = []
+    const seen = new Set<number>()
+    let current = folder
+    while (current && !seen.has(current.id)) {
+      seen.add(current.id)
+      if (current.owner != null) owned.push(current)
+      const parent = current.parent
+      current = this.folderTree().find((item) => item.id === parent)
+    }
+    return owned
+  }
+
+  privateFolders(): StoragePath[] {
+    return this.folderTree().filter((folder) => folder.owner != null)
+  }
+
+  openShareDialog(folders: StoragePath[]) {
+    const owned = new Map(
+      folders
+        .flatMap((folder) => this.ownedFolders(folder))
+        .map((folder) => [folder.id, folder])
+    )
+    const names = withFolderPaths(this.folderTree())
+      .filter((folder) => owned.has(folder.id))
+      .map((folder) => folder.name)
+    const modal = this.shareModal.open(ConfirmDialogComponent, {
+      backdrop: 'static',
+    })
+    const dialog = modal.componentInstance
+    dialog.title = $localize`Make folders shared`
+    dialog.messageBold = names.join(', ')
+    dialog.message = $localize`The owner will be removed. Every user who may view storage paths will see these folders, and they can be used for import. Permissions of documents do not change.`
+    dialog.btnClass = 'btn-primary'
+    dialog.btnCaption = $localize`Make shared`
+    dialog.confirmClicked.subscribe(() => {
+      dialog.buttonsEnabled.set(false)
+      from(owned.keys())
+        .pipe(
+          concatMap((id) => this.service.patch({ id, owner: null })),
+          toArray(),
+          takeUntil(this.unsubscribeNotifier)
+        )
+        .subscribe({
+          next: () => {
+            modal.close()
+            this.refreshSharedFolders()
+          },
+          error: (error) => {
+            modal.close()
+            this.shareToasts.showError(
+              $localize`Error while making folders shared`,
+              error
+            )
+            // Some of the folders may have been changed already
+            this.refreshSharedFolders()
+          },
+        })
+    })
+  }
+
+  private refreshSharedFolders() {
+    this.reloadData()
+    if (this.consumeTree()) this.loadConsumeTree()
   }
 
   readonly storagePlan = signal<StoragePlanEntry[] | null>(null)
