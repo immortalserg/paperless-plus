@@ -1057,7 +1057,13 @@ def llmindex_index(
     retry_backoff_max=600,
     retry_jitter=True,
 )
-def apply_ai_suggestions(self, action_id: int, document_id: int) -> None:
+def apply_ai_suggestions(
+    self,
+    action_id: int,
+    document_id: int,
+    *,
+    keep_storage_path: bool = False,
+) -> None:
     """
     Deferred "apply AI suggestions" workflow action.
     """
@@ -1076,7 +1082,11 @@ def apply_ai_suggestions(self, action_id: int, document_id: int) -> None:
         )
         return
 
-    if not apply_ai_suggestions_to_document(action, document):
+    if not apply_ai_suggestions_to_document(
+        action,
+        document,
+        keep_storage_path=keep_storage_path,
+    ):
         return
 
     # No document_updated signal to avoid loop

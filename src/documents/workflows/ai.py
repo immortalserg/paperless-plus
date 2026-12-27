@@ -115,6 +115,8 @@ def apply_ai_suggestions_to_document(
     action: WorkflowAction,
     document: Document,
     logging_group=None,
+    *,
+    keep_storage_path: bool = False,
 ) -> list[str]:
     """
     Get suggestions about `document` and write the chosen fields.
@@ -216,7 +218,7 @@ def apply_ai_suggestions_to_document(
             document.document_type = document_type
             updated_fields.append("document_type")
 
-    if should_set(AISuggestionField.STORAGE_PATH):
+    if not keep_storage_path and should_set(AISuggestionField.STORAGE_PATH):
         choice = suggestions["storage_paths"]
         names = unambiguous_storage_path_names(choice["new_names"], owner)
         storage_path = resolve_object(

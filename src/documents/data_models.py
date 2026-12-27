@@ -46,6 +46,9 @@ class DocumentMetadataOverrides:
     barcodes: list[StoredBarcode] | None = None
     # Folder routing may assign just the terminal tag without expanding ancestors.
     consume_leaf_tag_id: int | None = None
+    # The folder a file was dropped into. Kept apart from storage_path_id because
+    # it takes precedence over workflows and the classifier during ingestion.
+    consume_storage_path_id: int | None = None
 
     def update(self, other: "DocumentMetadataOverrides") -> "DocumentMetadataOverrides":
         """
@@ -75,6 +78,8 @@ class DocumentMetadataOverrides:
             self.version_label = other.version_label
         if other.consume_leaf_tag_id is not None:
             self.consume_leaf_tag_id = other.consume_leaf_tag_id
+        if other.consume_storage_path_id is not None:
+            self.consume_storage_path_id = other.consume_storage_path_id
 
         # merge
         if self.tag_ids is None:

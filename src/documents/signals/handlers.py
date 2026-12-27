@@ -611,6 +611,8 @@ def run_workflows_added(
     document: Document,
     logging_group: uuid.UUID | None = None,
     original_file=None,
+    *,
+    keep_storage_path: bool = False,
     **kwargs,
 ) -> None:
     run_workflows(
@@ -619,6 +621,7 @@ def run_workflows_added(
         logging_group=logging_group,
         overrides=None,
         original_file=original_file,
+        keep_storage_path=keep_storage_path,
     )
 
 
@@ -666,6 +669,7 @@ def run_workflows(
     original_file: Path | None = None,
     *,
     skip_matching: bool = False,
+    keep_storage_path: bool = False,
 ) -> tuple[DocumentMetadataOverrides, str] | None:
     """
     Execute workflows matching a document for the given trigger. When `overrides` is provided
@@ -680,6 +684,9 @@ def run_workflows(
     Passing `skip_matching` runs the workflow's actions without evaluating its trigger
     filters against the document. It is only meaningful together with `workflow_to_run`
     (e.g. a manual run the user has explicitly forced onto the selected documents).
+
+    Passing `keep_storage_path` ignores changes of the document's storage path, because
+    the user chose it explicitly through the consumption folder.
     """
 
     use_overrides = overrides is not None
@@ -736,6 +743,7 @@ def run_workflows(
         ):
             action: WorkflowAction
             has_move_to_trash_action = False
+            kept_storage_path = document.storage_path if keep_storage_path else None
             for action in workflow.actions.order_by("order", "pk"):
                 message = f"Applying {action} from {workflow}"
                 if not use_overrides:
@@ -835,7 +843,19 @@ def run_workflows(
                         apply_ai_suggestions.delay_on_commit(
                             action_id=action.pk,
                             document_id=document.pk,
+                            **(
+                                {"keep_storage_path": True} if keep_storage_path else {}
+                            ),
                         )
+
+                # Restored after every action, so that later ones see it too
+                if keep_storage_path and document.storage_path != kept_storage_path:
+                    logger.info(
+                        f"Keeping storage path {kept_storage_path} chosen by the "
+                        f"consumption folder, ignoring {action} from {workflow}",
+                        extra={"group": logging_group},
+                    )
+                    document.storage_path = kept_storage_path
 
             if not use_overrides:
                 # limit title to 128 characters

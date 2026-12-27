@@ -718,6 +718,8 @@ class ConsumerPlugin(
                             original_file=self.unmodified_original
                             if self.unmodified_original
                             else self.working_copy,
+                            keep_storage_path=self.metadata.consume_storage_path_id
+                            is not None,
                         )
 
                         # After everything is in the database, copy the files into
@@ -978,9 +980,12 @@ class ConsumerPlugin(
                 ),
             )
 
-        if self.metadata.storage_path_id:
+        storage_path_id = (
+            self.metadata.consume_storage_path_id or self.metadata.storage_path_id
+        )
+        if storage_path_id:
             document.storage_path = StoragePath.objects.get(
-                pk=self.metadata.storage_path_id,
+                pk=storage_path_id,
             )
 
         if self.metadata.asn is not None:

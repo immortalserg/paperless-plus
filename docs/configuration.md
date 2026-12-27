@@ -1443,6 +1443,10 @@ don't exist yet.
 `<CONSUMPTION_DIR>/Medical/2026/file.pdf`. The folders are created automatically.
 Files in unknown folders are left in place and a warning is logged.
 
+    The folder takes precedence over storage paths assigned by workflows while the
+    document is added. Files directly in `<CONSUMPTION_DIR>` or in `unfiled` are not
+    affected by this.
+
     Only storage paths without an owner, inside parents without an owner, are used.
 
     PAPERLESS_CONSUMER_RECURSIVE must be enabled for this to work.

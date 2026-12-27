@@ -524,7 +524,7 @@ def _consume_file(
                 ),
                 "overrides": DocumentMetadataOverrides(
                     tag_ids=tag_ids,
-                    storage_path_id=storage_path_id,
+                    consume_storage_path_id=storage_path_id,
                     consume_leaf_tag_id=consume_leaf_tag_id,
                 ),
             },

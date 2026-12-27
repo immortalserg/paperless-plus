@@ -129,6 +129,66 @@ class TestWorkflows(
 
         return super().setUp()
 
+    def _consume_with_storage_workflows(
+        self,
+        trigger_type,
+        overrides: DocumentMetadataOverrides | None,
+    ) -> Document:
+        """Consume a file while workflows assign self.sp, then remove any path."""
+        for order, action in enumerate(
+            (
+                WorkflowAction.objects.create(
+                    assign_title="From workflow",
+                    assign_storage_path=self.sp,
+                ),
+                WorkflowAction.objects.create(
+                    type=WorkflowAction.WorkflowActionType.REMOVAL,
+                    remove_all_correspondents=True,
+                    remove_all_storage_paths=overrides is not None,
+                ),
+            ),
+        ):
+            workflow = Workflow.objects.create(name=f"Storage {order}", order=order)
+            workflow.triggers.add(WorkflowTrigger.objects.create(type=trigger_type))
+            workflow.actions.add(action)
+        test_file = shutil.copy(self.SIMPLE_PDF, self.dirs.scratch_dir / "simple.pdf")
+        tasks.consume_file(
+            ConsumableDocument(
+                source=DocumentSource.ConsumeFolder,
+                original_file=test_file,
+            ),
+            overrides,
+        )
+        return Document.objects.get()
+
+    @pytest.mark.usefixtures("fake_progress_manager")
+    def test_consume_folder_takes_precedence_over_consumption_workflow(self) -> None:
+        folder = StoragePath.objects.create(name="Folder", path="{{title}}")
+        document = self._consume_with_storage_workflows(
+            WorkflowTrigger.WorkflowTriggerType.CONSUMPTION,
+            DocumentMetadataOverrides(consume_storage_path_id=folder.pk),
+        )
+        self.assertEqual(document.storage_path, folder)
+        self.assertEqual(document.title, "From workflow")
+
+    @pytest.mark.usefixtures("fake_progress_manager")
+    def test_consume_folder_takes_precedence_over_added_workflow(self) -> None:
+        folder = StoragePath.objects.create(name="Folder", path="{{title}}")
+        document = self._consume_with_storage_workflows(
+            WorkflowTrigger.WorkflowTriggerType.DOCUMENT_ADDED,
+            DocumentMetadataOverrides(consume_storage_path_id=folder.pk),
+        )
+        self.assertEqual(document.storage_path, folder)
+        self.assertEqual(document.title, "From workflow")
+
+    @pytest.mark.usefixtures("fake_progress_manager")
+    def test_workflow_assigns_storage_path_without_consume_folder(self) -> None:
+        document = self._consume_with_storage_workflows(
+            WorkflowTrigger.WorkflowTriggerType.DOCUMENT_ADDED,
+            None,
+        )
+        self.assertEqual(document.storage_path, self.sp)
+
     @pytest.mark.usefixtures("fake_progress_manager")
     def test_workflow_match(self) -> None:
         """
@@ -5986,6 +6046,39 @@ class TestApplyAISuggestionsWorkflowAction(
             delay.assert_not_called()
 
         delay.assert_called_once_with(action_id=action.pk, document_id=self.doc.pk)
+
+    def test_consume_folder_is_kept(self) -> None:
+        folder = StoragePath.objects.create(name="Folder", path="{{title}}")
+        self.doc.storage_path = folder
+        self.doc.save()
+        action = self.make_action(ai_overwrite_existing=True, ai_create_missing=True)
+        self.make_workflow(
+            action,
+            WorkflowTrigger.WorkflowTriggerType.DOCUMENT_ADDED,
+        )
+        with mock.patch(
+            "documents.tasks.apply_ai_suggestions.delay_on_commit",
+        ) as queue:
+            run_workflows(
+                WorkflowTrigger.WorkflowTriggerType.DOCUMENT_ADDED,
+                self.doc,
+                keep_storage_path=True,
+            )
+        queue.assert_called_once_with(
+            action_id=action.pk,
+            document_id=self.doc.pk,
+            keep_storage_path=True,
+        )
+
+        with mock.patch(
+            "documents.workflows.ai.get_ai_document_classification",
+            return_value=SUGGESTIONS,
+        ):
+            tasks.apply_ai_suggestions.apply(kwargs=queue.call_args.kwargs)
+        self.doc.refresh_from_db()
+        self.assertEqual(self.doc.title, "Suggested Title")
+        self.assertEqual(self.doc.storage_path, folder)
+        self.assertEqual(StoragePath.objects.count(), 1)
 
     def test_consumption_trigger_is_ignored(self) -> None:
         """

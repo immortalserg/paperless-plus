@@ -42,6 +42,26 @@ class TestConsumeStoragePaths(TestCase):
         path.touch()
         self.assertEqual(_storage_from_path(path, self.consume), self.child.pk)
 
+    def test_queue_folder_apart_from_workflow_assignments(self):
+        for folder, expected in (("Medical/CNS", self.child.pk), ("unfiled", None)):
+            with self.subTest(folder=folder):
+                path = self.consume / folder / "invoice.pdf"
+                path.parent.mkdir(parents=True)
+                path.touch()
+                with (
+                    patch.dict(
+                        os.environ,
+                        {"PAPERLESS_PLUS_CONSUME_STORAGE_PATHS": "true"},
+                    ),
+                    patch(f"{CONSUMER}.consume_file.apply_async") as queue,
+                ):
+                    self.assertTrue(
+                        _consume_file(path, self.consume, subdirs_as_tags=False),
+                    )
+                overrides = queue.call_args.kwargs["kwargs"]["overrides"]
+                self.assertEqual(overrides.consume_storage_path_id, expected)
+                self.assertIsNone(overrides.storage_path_id)
+
     def test_unfiled(self):
         path = self.consume / "unfiled" / "invoice.pdf"
         path.parent.mkdir()
