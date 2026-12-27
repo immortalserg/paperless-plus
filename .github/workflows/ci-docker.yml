@@ -5,6 +5,7 @@ on:
       - 'v[0-9]+.[0-9]+.[0-9]+'
       - 'v[0-9]+.[0-9]+.[0-9]+-beta.rc[0-9]+'
     branches:
+      - main
       - dev
       - beta
   pull_request:
@@ -63,7 +64,7 @@ jobs:
         run: |
           # should-push: Should we push to GHCR?
           # True for:
-          #   1. Pushes (tags/dev/beta) - filtered via the workflow triggers
+          #   1. Pushes (tags/main/dev/beta) - filtered via the workflow triggers
           #   2. Manual dispatch - always push to GHCR
           #   3. Internal PRs where the branch name starts with 'feature-' or 'fix-'
 
