@@ -70,7 +70,7 @@ def keeps_numbers(original, translated):
 
 def _family(name):
     name = name.lower()
-    if re.search(r"courier|mono|consol", name):
+    if re.search(r"courier|mono|consolas", name):
         family = "Mono"
     elif "sans" not in name and re.search(
         r"times|serif|roman|garamond|georgia|cambria|minion|palatino|bookman",
