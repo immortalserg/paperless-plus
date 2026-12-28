@@ -10,6 +10,18 @@ export interface ConsumeTree {
   skipped: string[]
 }
 
+export interface QuarantinedFile {
+  path: string
+  reason: string | null
+  size: number
+  modified: string
+}
+
+export interface ConsumeQuarantine {
+  count: number
+  results: QuarantinedFile[]
+}
+
 export interface StorageSyncStatus {
   state: string
   details?: {
@@ -97,6 +109,22 @@ export class StoragePathService extends AbstractNameFilterService<StoragePath> {
     return apply
       ? this.http.post<ConsumeTree>(url, { confirm: true })
       : this.http.get<ConsumeTree>(url)
+  }
+
+  public consumeQuarantine(): Observable<ConsumeQuarantine> {
+    return this.http.get<ConsumeQuarantine>(
+      `${this.getResourceUrl()}consume-quarantine/`
+    )
+  }
+
+  public releaseQuarantined(
+    path: string,
+    action: 'retry' | 'without_folder'
+  ): Observable<ConsumeQuarantine> {
+    return this.http.post<ConsumeQuarantine>(
+      `${this.getResourceUrl()}consume-quarantine/`,
+      { path, action }
+    )
   }
 
   public storagePlan(): Observable<string> {

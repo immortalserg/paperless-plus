@@ -26,6 +26,10 @@ from watchfiles import Change
 from watchfiles import DefaultFilter
 from watchfiles import watch
 
+from documents.consume_quarantine import QUARANTINE_DIR
+from documents.consume_quarantine import ConsumeFolderError
+from documents.consume_quarantine import is_quarantined
+from documents.consume_quarantine import quarantine_file
 from documents.data_models import ConsumableDocument
 from documents.data_models import DocumentMetadataOverrides
 from documents.data_models import DocumentSource
@@ -368,26 +372,37 @@ def _tags_from_path(filepath: Path, consumption_dir: Path) -> list[int]:
     return list(tag_ids)
 
 
+def _flag_enabled(name: str) -> bool:
+    return os.getenv(name, "false").lower() in {"1", "true", "yes"}
+
+
+def _find_folder(candidates, part: str) -> int:
+    """
+    Return the only shared object among siblings which matches a folder name.
+    Folder imports cannot verify an uploader, so owned objects never match.
+    """
+    matches = [
+        candidate
+        for candidate in candidates
+        if sanitize_filename(candidate.name, replacement_text="-").casefold()
+        == part.casefold()
+    ]
+    shared = [candidate.pk for candidate in matches if candidate.owner_id is None]
+    if len(shared) == 1:
+        return shared[0]
+    if shared:
+        raise ConsumeFolderError("ambiguous")
+    raise ConsumeFolderError("private" if matches else "unknown")
+
+
 def _hierarchical_tags_from_path(parts: tuple[str, ...]) -> list[int]:
     """Resolve existing global tags by their complete hierarchy."""
     if not parts:
-        raise ValueError("A tag folder is required.")
-    db.close_old_connections()
+        raise ConsumeFolderError("no_tag")
     parent_id = None
     ids = []
     for part in parts:
-        matches = [
-            tag.pk
-            for tag in Tag.objects.filter(
-                tn_parent_id=parent_id,
-                owner__isnull=True,
-            )
-            if sanitize_filename(tag.name, replacement_text="-").casefold()
-            == part.casefold()
-        ]
-        if len(matches) != 1:
-            raise ValueError("Unknown or ambiguous tag folder.")
-        parent_id = matches[0]
+        parent_id = _find_folder(Tag.objects.filter(tn_parent_id=parent_id), part)
         ids.append(parent_id)
     return ids
 
@@ -419,22 +434,27 @@ def _storage_from_path(filepath: Path, consumption_dir: Path) -> int | None:
     if not parts or parts == ("unfiled",):
         return None
 
-    db.close_old_connections()
     parent_id = None
     for part in parts:
-        matches = [
-            folder.pk
-            for folder in StoragePath.objects.filter(
-                parent_id=parent_id,
-                owner__isnull=True,
-            )
-            if sanitize_filename(folder.name, replacement_text="-").casefold()
-            == part.casefold()
-        ]
-        if len(matches) != 1:
-            raise ValueError("Unknown or ambiguous consumption folder.")
-        parent_id = matches[0]
+        parent_id = _find_folder(StoragePath.objects.filter(parent_id=parent_id), part)
     return parent_id
+
+
+def folder_problem(filepath: Path, consumption_dir: Path) -> str | None:
+    """Return why a file at this path could not be routed, or None if it can."""
+    parts = filepath.relative_to(consumption_dir).parent.parts
+    try:
+        if parts and parts[0].casefold() == "by-tags":
+            if not _flag_enabled("PAPERLESS_PLUS_CONSUME_TAG_PATHS"):
+                return "disabled"
+            _hierarchical_tags_from_path(parts[1:])
+        elif _flag_enabled("PAPERLESS_PLUS_CONSUME_STORAGE_PATHS"):
+            _storage_from_path(filepath, consumption_dir)
+    except ConsumeFolderError as exc:
+        return exc.reason
+    except (ValueError, OSError):
+        return "unsafe"
+    return None
 
 
 def _consume_file(
@@ -456,7 +476,10 @@ def _consume_file(
         Callers must not record the file as queued on failure, or the rescan
         will never retry it.
     """
-    if not _safe_consume_path(filepath, consumption_dir):
+    if not _safe_consume_path(filepath, consumption_dir) or is_quarantined(
+        filepath,
+        consumption_dir,
+    ):
         return False
 
     # Verify file still exists and is accessible
@@ -474,11 +497,7 @@ def _consume_file(
     parts = filepath.relative_to(consumption_dir).parent.parts
     tag_route = bool(parts and parts[0].casefold() == "by-tags")
     if tag_route:
-        if os.getenv("PAPERLESS_PLUS_CONSUME_TAG_PATHS", "false").lower() not in {
-            "1",
-            "true",
-            "yes",
-        }:
+        if not _flag_enabled("PAPERLESS_PLUS_CONSUME_TAG_PATHS"):
             return False
         mode = os.getenv("PAPERLESS_PLUS_CONSUME_TAG_MODE", "all").strip().lower()
         if mode not in {"all", "leaf"}:
@@ -487,21 +506,25 @@ def _consume_file(
             )
             return False
         try:
+            db.close_old_connections()
             resolved_ids = _hierarchical_tags_from_path(parts[1:])
             if mode == "leaf":
                 consume_leaf_tag_id = resolved_ids[-1]
             else:
                 tag_ids = resolved_ids
+        except ConsumeFolderError as exc:
+            quarantine_file(filepath, consumption_dir, exc.reason)
+            return False
         except (ValueError, OSError):
             logger.warning("Cannot resolve tag folder for %s", filepath)
             return False
-    elif os.getenv("PAPERLESS_PLUS_CONSUME_STORAGE_PATHS", "false").lower() in {
-        "1",
-        "true",
-        "yes",
-    }:
+    elif _flag_enabled("PAPERLESS_PLUS_CONSUME_STORAGE_PATHS"):
         try:
+            db.close_old_connections()
             storage_path_id = _storage_from_path(filepath, consumption_dir)
+        except ConsumeFolderError as exc:
+            quarantine_file(filepath, consumption_dir, exc.reason)
+            return False
         except (ValueError, OSError):
             logger.warning("Cannot resolve storage folder for %s", filepath)
             return False
@@ -624,7 +647,7 @@ class Command(BaseCommand):
         # Create filter
         consumer_filter = ConsumerFilter(
             ignore_patterns=ignore_patterns,
-            ignore_dirs=ignore_dirs,
+            ignore_dirs=[*(ignore_dirs or []), QUARANTINE_DIR],
         )
 
         # Restore managed directories before scanning for incoming documents.

@@ -1,4 +1,37 @@
 @if (canAnalyzeStorage()) {
+  @if (quarantine()?.count) {
+    <div class="alert alert-warning">
+      <h5 i18n>Files which could not be imported: {{ quarantine().count }}</h5>
+      <p i18n>They were moved to the folder _quarantine in the consumption directory.</p>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th i18n>File</th>
+              <th i18n>Reason</th>
+              <th i18n>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (file of quarantine().results; track file.path) {
+              <tr>
+                <td class="text-break">{{ file.path }}</td>
+                <td>{{ quarantineReason(file.reason) }}</td>
+                <td>
+                  <button type="button" class="btn btn-sm btn-outline-primary me-2" [disabled]="quarantineLoading() || file.reason !== null" (click)="releaseQuarantined(file, 'retry')" i18n>Import again</button>
+                  <button type="button" class="btn btn-sm btn-outline-secondary" [disabled]="quarantineLoading()" (click)="releaseQuarantined(file, 'without_folder')" i18n>Import without folder</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      @if (quarantine().count > quarantine().results.length) {
+        <p class="mt-2 mb-0" i18n>Only the first {{ quarantine().results.length }} files are shown.</p>
+      }
+      <button type="button" class="btn btn-sm btn-outline-secondary mt-2" [disabled]="quarantineLoading()" (click)="loadQuarantine()" i18n>Check again</button>
+    </div>
+  }
   <div class="mb-3">
     <h5 i18n>SMB import folders</h5>
     <button type="button" class="btn btn-outline-secondary" [disabled]="consumeTreeLoading()" (click)="loadConsumeTree()" i18n>Preview import folders</button>

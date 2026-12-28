@@ -1441,7 +1441,9 @@ don't exist yet.
 
 : Assign the storage path from the folder a file was dropped into, e.g.
 `<CONSUMPTION_DIR>/Medical/2026/file.pdf`. The folders are created automatically.
-Files in unknown folders are left in place and a warning is logged.
+Files in folders which are unknown or have an owner are moved to
+`<CONSUMPTION_DIR>/_quarantine`, keeping their folder. The storage paths page lists them
+with the reason and can import them again.
 
     The folder takes precedence over storage paths assigned by workflows while the
     document is added. Files directly in `<CONSUMPTION_DIR>` or in `unfiled` are not

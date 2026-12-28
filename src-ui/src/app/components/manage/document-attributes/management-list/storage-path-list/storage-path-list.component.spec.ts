@@ -165,6 +165,52 @@ describe('StoragePathListComponent', () => {
       expect(component.consumeTreeError()).toEqual('Ambiguous')
     })
 
+    it('should list and release files which could not be imported', () => {
+      const file = {
+        path: 'Unknown/a.pdf',
+        reason: 'unknown',
+        size: 1,
+        modified: '2026-12-28T00:00:00Z',
+      }
+      const listSpy = jest
+        .spyOn(storagePathService, 'consumeQuarantine')
+        .mockReturnValue(of({ count: 1, results: [file] }))
+      component.reloadData()
+      expect(listSpy).toHaveBeenCalledTimes(1)
+      fixture.detectChanges()
+      expect(fixture.nativeElement.textContent).toContain('Unknown/a.pdf')
+      const button = (text: string): HTMLButtonElement =>
+        Array.from<HTMLButtonElement>(
+          fixture.nativeElement.querySelectorAll('button')
+        ).find((b) => b.textContent.includes(text))
+      expect(button('Import again').disabled).toBeTruthy()
+
+      const releaseSpy = jest
+        .spyOn(storagePathService, 'releaseQuarantined')
+        .mockReturnValue(of({ count: 0, results: [] }))
+      button('Import without folder').click()
+      expect(releaseSpy).toHaveBeenCalledWith('Unknown/a.pdf', 'without_folder')
+      fixture.detectChanges()
+      expect(fixture.nativeElement.textContent).not.toContain('Unknown/a.pdf')
+
+      const toastSpy = jest.spyOn(TestBed.inject(ToastService), 'showError')
+      releaseSpy.mockReturnValue(throwError(() => new Error('gone')))
+      component.releaseQuarantined(file, 'retry')
+      expect(toastSpy).toHaveBeenCalled()
+      expect(component.quarantineLoading()).toBeFalsy()
+
+      const reasons = [
+        null,
+        'unknown',
+        'private',
+        'ambiguous',
+        'no_tag',
+        'disabled',
+        'unsafe',
+      ].map((reason) => component.quarantineReason(reason))
+      expect(new Set(reasons).size).toEqual(7)
+    })
+
     it('should mark private folders and make them shared', () => {
       const folders: StoragePath[] = [
         { id: 1, name: 'Medical', parent: null, owner: 3 },

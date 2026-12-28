@@ -11,6 +11,7 @@ import {
   concatMap,
   exhaustMap,
   from,
+  Observable,
   takeUntil,
   takeWhile,
   timer,
@@ -28,7 +29,9 @@ import {
   PermissionType,
 } from 'src/app/services/permissions.service'
 import {
+  ConsumeQuarantine,
   ConsumeTree,
+  QuarantinedFile,
   StoragePathService,
   StorageSyncEntry,
   StorageSyncPage,
@@ -96,6 +99,60 @@ export class StoragePathListComponent extends ManagementListComponent<StoragePat
           this.consumeTreeLoading.set(false)
         },
       })
+  }
+
+  readonly quarantine = signal<ConsumeQuarantine | null>(null)
+  readonly quarantineLoading = signal(false)
+
+  loadQuarantine() {
+    if (this.quarantineLoading() || !this.canAnalyzeStorage()) return
+    this.updateQuarantine(this.storageService.consumeQuarantine())
+  }
+
+  releaseQuarantined(
+    file: QuarantinedFile,
+    action: 'retry' | 'without_folder'
+  ) {
+    if (this.quarantineLoading()) return
+    this.updateQuarantine(
+      this.storageService.releaseQuarantined(file.path, action)
+    )
+  }
+
+  private updateQuarantine(request: Observable<ConsumeQuarantine>) {
+    this.quarantineLoading.set(true)
+    request.pipe(takeUntil(this.unsubscribeNotifier)).subscribe({
+      next: (result) => {
+        this.quarantine.set(result)
+        this.quarantineLoading.set(false)
+      },
+      error: (error) => {
+        this.quarantineLoading.set(false)
+        this.shareToasts.showError(
+          $localize`Error while accessing files which could not be imported`,
+          error
+        )
+      },
+    })
+  }
+
+  quarantineReason(reason: string | null): string {
+    switch (reason) {
+      case null:
+        return $localize`The folder can be used now`
+      case 'unknown':
+        return $localize`The folder does not exist in Paperless`
+      case 'private':
+        return $localize`The folder or tag has an owner`
+      case 'ambiguous':
+        return $localize`Several folders or tags match`
+      case 'no_tag':
+        return $localize`No tag folder was selected`
+      case 'disabled':
+        return $localize`Import by tags is disabled`
+      default:
+        return $localize`The folder cannot be used`
+    }
   }
 
   /** The folder and its ancestors which have an owner and so block its import. */
@@ -309,6 +366,8 @@ export class StoragePathListComponent extends ManagementListComponent<StoragePat
 
   override reloadData(extraParams: { [key: string]: any } = null) {
     super.reloadData(extraParams)
+    // Changed folders may allow to import more files
+    this.loadQuarantine()
     this.service
       .listAll()
       .pipe(takeUntil(this.unsubscribeNotifier))

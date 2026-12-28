@@ -135,6 +135,9 @@ from documents.conditionals import suggestions_etag
 from documents.conditionals import suggestions_last_modified
 from documents.conditionals import thumbnail_etag
 from documents.conditionals import thumbnail_last_modified
+from documents.consume_quarantine import ConsumeFolderError
+from documents.consume_quarantine import list_quarantine
+from documents.consume_quarantine import release_file
 from documents.data_models import ConsumableDocument
 from documents.data_models import DocumentMetadataOverrides
 from documents.data_models import DocumentSource
@@ -4305,6 +4308,7 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
             "storage_sync_history",
             "storage_sync_entries",
             "consume_tree",
+            "consume_quarantine",
         }:
             self.permission_classes = (IsAuthenticated,)
         elif self.action == "test":
@@ -4349,6 +4353,28 @@ class StoragePathViewSet(PermissionsAwareDocumentCountMixin, ModelViewSet[Storag
                 "skipped": skipped.getvalue().splitlines(),
             },
         )
+
+    @action(methods=["get", "post"], detail=False, url_path="consume-quarantine")
+    def consume_quarantine(self, request):
+        if not request.user.is_superuser:
+            raise PermissionDenied
+        directory = Path(settings.CONSUMPTION_DIR).resolve()
+        if request.method == "POST":
+            data = request.data if isinstance(request.data, dict) else {}
+            path = data.get("path")
+            action = data.get("action")
+            if not isinstance(path, str) or action not in {"retry", "without_folder"}:
+                raise ValidationError({"action": "Invalid path or action."})
+            try:
+                release_file(directory, path, keep_folder=action == "retry")
+            except ConsumeFolderError as exc:
+                raise ValidationError({"reason": exc.reason}) from exc
+            except (FileNotFoundError, ValueError) as exc:
+                raise NotFound from exc
+            except OSError as exc:
+                logger.warning("Could not release %s from quarantine: %s", path, exc)
+                raise ValidationError({"path": "The file cannot be moved."}) from exc
+        return Response(list_quarantine(directory))
 
     @action(methods=["get"], detail=False, url_path="storage-plan")
     def storage_plan(self, request):

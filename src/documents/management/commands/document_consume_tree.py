@@ -6,6 +6,7 @@ from django.core.management.base import BaseCommand
 from django.core.management.base import CommandError
 from pathvalidate import sanitize_filename
 
+from documents.consume_quarantine import QUARANTINE_DIR
 from documents.management.commands.document_consumer import _safe_consume_path
 from documents.models import StoragePath
 from documents.models import Tag
@@ -78,7 +79,7 @@ class Command(BaseCommand):
             included, owned = _folder_paths(
                 StoragePath,
                 "parent_id",
-                reserved=frozenset({"unfiled", "by-tags"}),
+                reserved=frozenset({"unfiled", "by-tags", QUARANTINE_DIR}),
             )
             folders += [("unfiled",), *included]
             skipped += owned

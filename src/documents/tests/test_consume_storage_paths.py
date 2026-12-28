@@ -201,4 +201,6 @@ class TestConsumeTreeRefresh(TestCase):
         result, queue, path = self._queue_tag_folder("leaf", parent="Unknown")
         self.assertFalse(result)
         queue.assert_not_called()
-        self.assertTrue(path.is_file())
+        self.assertFalse(path.exists())
+        quarantine = self.consume / "_quarantine"
+        self.assertTrue((quarantine / path.relative_to(self.consume)).is_file())
