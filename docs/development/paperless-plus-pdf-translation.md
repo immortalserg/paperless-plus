@@ -1,6 +1,6 @@
 # Paperless Plus — layout-preserving PDF translation
 
-**Status:** Planned — research completed; implementation not started.
+**Status:** The engine and a manual command exist (P0–P2). Linked documents, workflow and viewer are open.
 **Primary discussion:** https://github.com/paperless-ngx/paperless-ngx/discussions/269
 
 ## Desired behavior
@@ -62,11 +62,22 @@ Do not directly copy code before reviewing repository and third-party dependency
 - Translation settings: default language/provider, per-user preference, auto-translation workflow action.
 - Index original and translated custom fields and linked documents; group search results by original by default, with an option to show linked translations separately.
 
+## Decisions for the engine (P0)
+
+- **No PyMuPDF.** pdfminer.six (MIT), pikepdf (MPL), pypdfium2 (BSD/Apache) and fpdf2 (LGPL) are already installed with OCRmyPDF and are sufficient. No code was taken from the referenced projects.
+- **One path for digital and scanned documents.** The archive version of a scan has an invisible text layer from OCR with positions, so a second OCR run is not needed. Scans without text are refused.
+- **Text is removed, not hidden.** Exactly the text operators of translated blocks are replaced by a movement of equal width. Graphics, tables, images and untranslated text stay untouched. Text which cannot be removed safely, such as in forms used several times, is painted over and counted as `covered`.
+- **Scanned letters** are painted over with the color of the paper. Font size and height are measured on the image, because OCR reports them inaccurately.
+- **Numbers are protected.** If amounts, dates or identifiers of a block differ after translation, the block stays in the original language and is counted as `kept_original`. A number which moves within its block is accepted.
+- **LibreTranslate** is the provider. Segments are sent in batches, long ones are split at sentences, and nothing is truncated. Errors never contain document text.
+
+Known limits: rotated text and right-to-left languages are not translated, bold and italic are unknown for scans, languages need glyphs in Liberation or Noto Sans (Latin, Greek, Cyrillic), bookmarks, comments and form fields keep their language.
+
 ## Implementation milestones
 
-- [ ] **P0.** Examine referenced implementations deeply, licenses/dependencies, architecture decision record.
-- [ ] **P1.** Prototype digital PDF rendering: French→Russian + German→English sample fixtures, embedded Cyrillic fonts, unchanged original PDF checksum.
-- [ ] **P2.** OCR geometry for scans and mixed documents, multiple columns, tables, page rotation.
+- [x] **P0.** Examine referenced implementations deeply, licenses/dependencies, architecture decision record.
+- [x] **P1.** Prototype digital PDF rendering: French→Russian + German→English sample fixtures, embedded Cyrillic fonts, unchanged original PDF checksum.
+- [x] **P2.** OCR geometry for scans and mixed documents, multiple columns, tables, page rotation.
 - [ ] **P3.** Django linked-document relation and custom-field storage/migration, Celery job, permissions, cache, failure handling and API.
 - [ ] **P4.** Viewer language selector, translated/side-by-side modes, progress and independent PDF download.
 - [ ] **P5.** Workflow integration, indexing and search across languages without replacing original OCR text.

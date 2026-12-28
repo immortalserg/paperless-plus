@@ -1522,6 +1522,28 @@ used when PAPERLESS_PLUS_TAG_VIEW is enabled.
 
     Defaults to `20 */1 * * *` or every hour at 20 minutes past.
 
+#### [`PAPERLESS_PLUS_TRANSLATE_URL=<str>`](#PAPERLESS_PLUS_TRANSLATE_URL) {#PAPERLESS_PLUS_TRANSLATE_URL}
+
+: Address of a LibreTranslate server, e.g.
+`http://libretranslate:5000`. Used by `python3 manage.py document_translate <id> --target ru
+--output <file>`, which writes a translated copy of a PDF and changes nothing else. The text of
+the document is sent to this server.
+
+    Defaults to none.
+
+#### [`PAPERLESS_PLUS_TRANSLATE_API_KEY=<str>`](#PAPERLESS_PLUS_TRANSLATE_API_KEY) {#PAPERLESS_PLUS_TRANSLATE_API_KEY}
+
+: API key for the LibreTranslate server, if it needs one.
+
+    Defaults to none.
+
+#### [`PAPERLESS_PLUS_TRANSLATE_FONT_DIR=<path>`](#PAPERLESS_PLUS_TRANSLATE_FONT_DIR) {#PAPERLESS_PLUS_TRANSLATE_FONT_DIR}
+
+: Directory with the Liberation fonts for translated text. Noto Sans is
+used for fonts which are not found there.
+
+    Defaults to `/usr/share/fonts/truetype/liberation`.
+
 #### [`PAPERLESS_CONSUMER_IGNORE_PATTERNS=<json>`](#PAPERLESS_CONSUMER_IGNORE_PATTERNS) {#PAPERLESS_CONSUMER_IGNORE_PATTERNS}
 
 : Additional regex patterns for files to ignore in the consumption directory. Patterns are matched against filenames only (not full paths)
