@@ -47,6 +47,12 @@ export class TagEditDialogComponent extends EditDialogComponent<Tag> {
     })
   }
 
+  // Folder imports and the tag view only use objects without an owner, so new
+  // ones are shared. Below a private parent they stay private.
+  protected override getDefaultOwner(): number | null {
+    return this.object?.owner ?? null
+  }
+
   getCreateTitle() {
     return $localize`Create new tag`
   }

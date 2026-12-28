@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing'
 import { FormsModule, ReactiveFormsModule } from '@angular/forms'
 import { NgbActiveModal, NgbModule } from '@ng-bootstrap/ng-bootstrap'
 import { NgSelectModule } from '@ng-select/ng-select'
+import { SETTINGS_KEYS } from 'src/app/data/ui-settings'
 import { IfOwnerDirective } from 'src/app/directives/if-owner.directive'
 import { IfPermissionsDirective } from 'src/app/directives/if-permissions.directive'
 import { SettingsService } from 'src/app/services/settings.service'
@@ -62,5 +63,17 @@ describe('TagEditDialogComponent', () => {
     component.dialogMode.set(EditDialogMode.EDIT)
     fixture.detectChanges()
     expect(editTitleSpy).toHaveBeenCalled()
+  })
+
+  it('should create tags without an owner and keep an existing one', () => {
+    settingsService.set(SETTINGS_KEYS.DEFAULT_PERMS_OWNER, 99)
+    component.dialogMode.set(EditDialogMode.CREATE)
+    component.object = { id: undefined, name: 'Bills' }
+    component.ngOnInit()
+    expect(component.objectForm.value.permissions_form.owner).toBeNull()
+    component.dialogMode.set(EditDialogMode.EDIT)
+    component.object = { id: 1, name: 'Bills', owner: 5 }
+    component.ngOnInit()
+    expect(component.objectForm.value.permissions_form.owner).toEqual(5)
   })
 })

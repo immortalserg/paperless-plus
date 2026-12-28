@@ -131,7 +131,7 @@ describe('StoragePathEditDialogComponent', () => {
     expect(testSpy).toHaveBeenCalled()
   })
 
-  it('should start subfolders with the owner of their parent', () => {
+  it('should create shared folders, but keep private ones private', () => {
     component.dialogMode.set(EditDialogMode.CREATE)
     component.object = { parent: 1, owner: null } as any
     component.ngOnInit()
@@ -141,6 +141,6 @@ describe('StoragePathEditDialogComponent', () => {
     expect(component.objectForm.value.permissions_form.owner).toEqual(5)
     component.object = undefined
     component.ngOnInit()
-    expect(component.objectForm.value.permissions_form.owner).toEqual(99)
+    expect(component.objectForm.value.permissions_form.owner).toBeNull()
   })
 })

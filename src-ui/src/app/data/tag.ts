@@ -9,6 +9,8 @@ export interface Tag extends MatchingModel {
 
   parent?: number // Tag ID
 
+  owner?: number | null
+
   children?: Tag[] // read-only
 
   // UI-only: computed depth and order for hierarchical dropdowns

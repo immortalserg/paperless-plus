@@ -84,7 +84,7 @@ export abstract class EditDialogComponent<
       // defaults from settings
       this.objectForm.patchValue({
         permissions_form: {
-          owner: this.settingsService.get(SETTINGS_KEYS.DEFAULT_PERMS_OWNER),
+          owner: this.getDefaultOwner(),
           set_permissions: {
             view: {
               users: this.settingsService.get(
@@ -117,6 +117,10 @@ export abstract class EditDialogComponent<
       this.users = r.results
       this.changeDetector.markForCheck()
     })
+  }
+
+  protected getDefaultOwner(): number | null {
+    return this.settingsService.get(SETTINGS_KEYS.DEFAULT_PERMS_OWNER)
   }
 
   getCreateTitle() {

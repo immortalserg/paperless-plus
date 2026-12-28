@@ -1,5 +1,5 @@
 import { AsyncPipe, NgTemplateOutlet } from '@angular/common'
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core'
+import { Component, OnDestroy, inject, signal } from '@angular/core'
 import {
   FormControl,
   FormGroup,
@@ -21,10 +21,7 @@ import {
   takeUntil,
   tap,
 } from 'rxjs'
-import {
-  EditDialogComponent,
-  EditDialogMode,
-} from 'src/app/components/common/edit-dialog/edit-dialog.component'
+import { EditDialogComponent } from 'src/app/components/common/edit-dialog/edit-dialog.component'
 import { Document } from 'src/app/data/document'
 import { FILTER_SIMPLE_TITLE } from 'src/app/data/filter-rule-type'
 import { DEFAULT_MATCHING_ALGORITHM } from 'src/app/data/matching-model'
@@ -61,7 +58,7 @@ import { TextAreaComponent } from '../../input/textarea/textarea.component'
 })
 export class StoragePathEditDialogComponent
   extends EditDialogComponent<StoragePath>
-  implements OnInit, OnDestroy
+  implements OnDestroy
 {
   readonly storagePaths = signal<StoragePath[]>([])
 
@@ -86,17 +83,10 @@ export class StoragePathEditDialogComponent
     })
   }
 
-  override ngOnInit(): void {
-    super.ngOnInit()
-    // A subfolder starts with its parent's owner, otherwise a private folder
-    // inside a shared one would silently be excluded from folder imports.
-    if (this.dialogMode() === EditDialogMode.CREATE && this.object?.parent) {
-      const permissions = this.objectForm.get('permissions_form')
-      permissions.setValue({
-        ...permissions.value,
-        owner: this.object.owner ?? null,
-      })
-    }
+  // Folder imports and the tag view only use objects without an owner, so new
+  // ones are shared. Below a private parent they stay private.
+  protected override getDefaultOwner(): number | null {
+    return this.object?.owner ?? null
   }
 
   getCreateTitle() {
