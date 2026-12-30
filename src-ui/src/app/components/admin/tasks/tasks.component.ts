@@ -113,6 +113,10 @@ const TASK_TYPE_OPTIONS: Array<{
     value: PaperlessTaskType.ApplyAiSuggestions,
     label: $localize`Apply AI Suggestions`,
   },
+  {
+    value: PaperlessTaskType.TranslateDocument,
+    label: $localize`Translate Document`,
+  },
 ]
 
 const TRIGGER_SOURCE_OPTIONS: Array<{

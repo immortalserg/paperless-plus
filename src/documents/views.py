@@ -265,6 +265,7 @@ from documents.tasks import llmindex_index
 from documents.tasks import sanity_check
 from documents.tasks import synchronize_storage
 from documents.tasks import train_classifier
+from documents.tasks import translate_document
 from documents.tasks import update_document_parent_tags
 from documents.utils import get_boolean
 from documents.versioning import VersionResolutionError
@@ -272,6 +273,7 @@ from documents.versioning import annotate_effective_content
 from documents.versioning import get_latest_version_for_root
 from documents.versioning import get_request_version_param
 from documents.versioning import get_root_document
+from documents.versioning import latest_version
 from documents.versioning import latest_version_content_prefetch
 from documents.versioning import resolve_effective_document
 from documents.versioning import resolve_requested_version_for_root
@@ -294,6 +296,8 @@ from paperless_mail.models import MailRule
 from paperless_mail.oauth import PaperlessMailOAuth2Manager
 from paperless_mail.serialisers import MailAccountSerializer
 from paperless_mail.serialisers import MailRuleSerializer
+from paperless_plus.translation import TranslationError
+from paperless_plus.translation import documents as translations
 
 if settings.AUDIT_LOG_ENABLED:
     from auditlog.models import LogEntry
@@ -2022,6 +2026,55 @@ class DocumentViewSet(
                 "error": "error",
             },
         )
+
+    @action(methods=["get", "post"], detail=True, filter_backends=[])
+    def translations(self, request, pk=None):
+        """List the translations of a document, or request one with `language`."""
+        try:
+            document = get_root_document(
+                Document.objects.select_related("root_document").get(pk=pk),
+            )
+        except Document.DoesNotExist:
+            raise Http404
+        user = request.user
+        if not has_perms_owner_aware(user, "view_document", document):
+            raise PermissionDenied
+        original = document.translation_of or document
+        if original.is_deleted:
+            raise Http404
+
+        if request.method == "POST":
+            if (
+                not user.has_perm("documents.add_document")
+                or not user.has_perm("documents.change_document")
+                or not has_perms_owner_aware(user, "change_document", original)
+            ):
+                raise PermissionDenied
+            data = request.data if isinstance(request.data, dict) else {}
+            language = data.get("language")
+            if not translations.is_enabled() or (
+                language not in translations.target_languages()
+            ):
+                raise ValidationError(
+                    {"language": "Translation to this language is not configured."},
+                )
+            try:
+                translations.pdf_of(latest_version(original))
+            except TranslationError as exc:
+                raise ValidationError({"error": str(exc)}) from exc
+            # Asking twice must not translate twice
+            if not translations.active_tasks(original).filter(
+                input_data__language=language,
+            ):
+                translate_document.apply_async(
+                    kwargs={
+                        "document_id": original.pk,
+                        "language": language,
+                        "user_id": user.pk,
+                    },
+                    headers={"trigger_source": PaperlessTask.TriggerSource.WEB_UI},
+                )
+        return Response(translations.describe(document, original))
 
     @action(methods=["get"], detail=True, filter_backends=[])
     def share_links(self, request, pk=None):
@@ -6177,6 +6230,9 @@ class TrashView(ListModelMixin, PassUserMixin):
     # A version is listed separately only when its root is not in the trash.
     queryset = Document.deleted_objects.exclude(
         root_document_id__in=Document.deleted_objects.values("id"),
+    ).exclude(
+        # The same goes for translations
+        translation_of_id__in=Document.deleted_objects.values("id"),
     )
 
     def get(self, request: Request, format: str | None = None) -> Response:

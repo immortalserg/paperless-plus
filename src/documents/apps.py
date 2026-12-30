@@ -35,6 +35,7 @@ class DocumentsConfig(AppConfig):
 
         import documents.schema
         import documents.signals.consume_tree
-        import documents.signals.tag_view  # noqa: F401
+        import documents.signals.tag_view
+        import documents.signals.translations  # noqa: F401
 
         AppConfig.ready(self)

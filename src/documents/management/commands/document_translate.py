@@ -1,4 +1,3 @@
-import os
 from dataclasses import asdict
 from pathlib import Path
 
@@ -7,7 +6,8 @@ from django.core.management.base import CommandError
 
 from documents.models import Document
 from paperless_plus.translation import TranslationError
-from paperless_plus.translation.provider import LibreTranslate
+from paperless_plus.translation.documents import get_provider
+from paperless_plus.translation.documents import pdf_of
 from paperless_plus.translation.render import MAX_PAGES
 from paperless_plus.translation.render import translate_pdf
 
@@ -29,22 +29,10 @@ class Command(BaseCommand):
         document = Document.objects.filter(pk=options["document_id"]).first()
         if document is None:
             raise CommandError("Document does not exist.")
-        # The archive version of a scan contains the text from OCR
-        if document.has_archive_version:
-            source = document.archive_path
-        elif document.mime_type == "application/pdf":
-            source = document.source_path
-        else:
-            raise CommandError("The document has no PDF version.")
-        if not source.is_file():
-            raise CommandError("The file of the document is missing.")
-
         output = Path(options["output"])
         try:
-            provider = LibreTranslate(
-                os.getenv("PAPERLESS_PLUS_TRANSLATE_URL"),
-                os.getenv("PAPERLESS_PLUS_TRANSLATE_API_KEY", ""),
-            )
+            source = pdf_of(document)
+            provider = get_provider()
             # Never replaces an existing file
             with output.open("xb") as file:
                 try:

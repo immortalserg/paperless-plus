@@ -215,6 +215,19 @@ def _synchronize_storage(task, retry_task_id: str | None = None) -> dict[str, in
 
 
 @shared_task
+def translate_document(
+    document_id: int,
+    language: str,
+    user_id: int | None = None,
+) -> dict:
+    """Create or replace the translation of a document. user_id is for tracking."""
+    from paperless_plus.translation.documents import translate
+
+    translation, report = translate(document_id, language)
+    return {"document_id": translation.pk, "report": report}
+
+
+@shared_task
 def refresh_tag_view() -> None:
     """Reconcile the filesystem tag view, if it is enabled."""
     from documents.management.commands.document_tag_view import refresh_view

@@ -1271,8 +1271,10 @@ class DocumentSerializer(
             "mime_type",
             "root_document",
             "versions",
+            "translation_of",
+            "translation_language",
         )
-        read_only_fields = ("deleted_at",)
+        read_only_fields = ("deleted_at", "translation_of", "translation_language")
         list_serializer_class = OwnedObjectListSerializer
 
 

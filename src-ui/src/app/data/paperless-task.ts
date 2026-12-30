@@ -13,6 +13,7 @@ export enum PaperlessTaskType {
   BuildShareLink = 'build_share_link',
   BulkDelete = 'bulk_delete',
   ApplyAiSuggestions = 'apply_ai_suggestions',
+  TranslateDocument = 'translate_document',
 }
 
 export enum PaperlessTaskTriggerSource {

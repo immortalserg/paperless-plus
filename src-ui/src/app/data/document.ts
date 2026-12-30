@@ -165,9 +165,29 @@ export interface Document extends ObjectWithPermissions {
   root_document?: number
   versions?: DocumentVersionInfo[]
 
+  // The original, if this is a translation
+  translation_of?: number
+  translation_language?: string
+
   // Frontend only
   __changedFields?: string[]
   __selectedVersionId?: number
+}
+
+export interface DocumentTranslations {
+  enabled: boolean
+  languages: string[]
+  original: { id: number; title: string }
+  // Language of the requested document, empty for the original
+  language: string
+  translations: {
+    id: number
+    title: string
+    language: string
+    outdated: boolean
+  }[]
+  active: string[]
+  errors: Record<string, string>
 }
 
 export interface DocumentVersionInfo {

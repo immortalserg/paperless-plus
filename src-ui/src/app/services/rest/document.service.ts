@@ -7,6 +7,7 @@ import {
   DOCUMENT_SORT_FIELDS,
   DOCUMENT_SORT_FIELDS_FULLTEXT,
   Document,
+  DocumentTranslations,
   DocumentVersionInfo,
 } from 'src/app/data/document'
 import { DocumentMetadata } from 'src/app/data/document-metadata'
@@ -282,6 +283,22 @@ export class DocumentService extends AbstractPaperlessService<Document> {
   getRootId(documentId: number) {
     return this.http.get<{ root_id: number }>(
       this.getResourceUrl(documentId, 'root')
+    )
+  }
+
+  getTranslations(documentId: number): Observable<DocumentTranslations> {
+    return this.http.get<DocumentTranslations>(
+      this.getResourceUrl(documentId, 'translations')
+    )
+  }
+
+  translate(
+    documentId: number,
+    language: string
+  ): Observable<DocumentTranslations> {
+    return this.http.post<DocumentTranslations>(
+      this.getResourceUrl(documentId, 'translations'),
+      { language }
     )
   }
 

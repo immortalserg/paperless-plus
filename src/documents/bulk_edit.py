@@ -414,7 +414,11 @@ def delete(doc_ids: list[int]) -> Literal["OK"]:
             .values_list("id", flat=True)
             .distinct()
         )
-        delete_ids = list({*doc_ids, *version_ids})
+        translation_ids = Document.objects.filter(
+            Q(translation_of_id__in=root_ids)
+            | Q(root_document__translation_of_id__in=root_ids),
+        ).values_list("id", flat=True)
+        delete_ids = list({*doc_ids, *version_ids, *translation_ids})
 
         Document.objects.filter(id__in=delete_ids).delete(transaction_id=uuid.uuid4())
 
@@ -710,6 +714,14 @@ def validate_merge_as_versions_state(
     if Document.global_objects.filter(root_document_id__in=source_ids).exists():
         raise ValueError(
             "Documents with existing versions cannot be merged into another document.",
+        )
+    if Document.global_objects.filter(
+        Q(pk__in=source_ids, translation_of__isnull=False)
+        | Q(translation_of_id__in=source_ids),
+    ).exists():
+        raise ValueError(
+            "Translations and documents with translations cannot be merged into "
+            "another document.",
         )
 
 

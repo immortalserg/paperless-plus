@@ -67,8 +67,8 @@ import envelope from 'bootstrap-icons/icons/envelope.svg'
 import exclamationCircleFill from 'bootstrap-icons/icons/exclamation-circle-fill.svg'
 import exclamationTriangleFill from 'bootstrap-icons/icons/exclamation-triangle-fill.svg'
 import exclamationTriangle from 'bootstrap-icons/icons/exclamation-triangle.svg'
-import eye from 'bootstrap-icons/icons/eye.svg'
 import eyeSlash from 'bootstrap-icons/icons/eye-slash.svg'
+import eye from 'bootstrap-icons/icons/eye.svg'
 import fileEarmarkArrowUp from 'bootstrap-icons/icons/file-earmark-arrow-up.svg'
 import fileEarmarkCheck from 'bootstrap-icons/icons/file-earmark-check.svg'
 import fileEarmarkDiff from 'bootstrap-icons/icons/file-earmark-diff.svg'
@@ -135,8 +135,8 @@ import search from 'bootstrap-icons/icons/search.svg'
 import send from 'bootstrap-icons/icons/send.svg'
 import shop from 'bootstrap-icons/icons/shop.svg'
 import slashCircle from 'bootstrap-icons/icons/slash-circle.svg'
-import sliders2 from 'bootstrap-icons/icons/sliders2.svg'
 import sliders2Vertical from 'bootstrap-icons/icons/sliders2-vertical.svg'
+import sliders2 from 'bootstrap-icons/icons/sliders2.svg'
 import sortAlphaDown from 'bootstrap-icons/icons/sort-alpha-down.svg'
 import sortAlphaUpAlt from 'bootstrap-icons/icons/sort-alpha-up-alt.svg'
 import stack from 'bootstrap-icons/icons/stack.svg'
@@ -149,6 +149,7 @@ import textIndentLeft from 'bootstrap-icons/icons/text-indent-left.svg'
 import textLeft from 'bootstrap-icons/icons/text-left.svg'
 import threeDotsVertical from 'bootstrap-icons/icons/three-dots-vertical.svg'
 import threeDots from 'bootstrap-icons/icons/three-dots.svg'
+import translate from 'bootstrap-icons/icons/translate.svg'
 import trash from 'bootstrap-icons/icons/trash.svg'
 import truck from 'bootstrap-icons/icons/truck.svg'
 import uiRadios from 'bootstrap-icons/icons/ui-radios.svg'
@@ -316,6 +317,7 @@ export const icons: Record<string, string> = {
   telephone,
   threeDots,
   threeDotsVertical,
+  translate,
   trash,
   truck,
   uiRadios,

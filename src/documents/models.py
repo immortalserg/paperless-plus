@@ -444,6 +444,32 @@ class Document(SoftDeleteModel, ModelWithOwner):  # type: ignore[django-manager-
         help_text=_("Optional short label for a document version."),
     )
 
+    translation_of = models.ForeignKey(
+        "self",
+        blank=True,
+        null=True,
+        related_name="translations",
+        on_delete=models.CASCADE,
+        verbose_name=_("original document of this translation"),
+    )
+
+    translation_language = models.CharField(
+        _("translation language"),
+        max_length=16,
+        blank=True,
+        default="",
+        editable=False,
+    )
+
+    translation_source_checksum = models.CharField(
+        _("translation source checksum"),
+        max_length=64,
+        blank=True,
+        default="",
+        editable=False,
+        help_text=_("The checksum of the file which was translated."),
+    )
+
     class Meta:
         ordering = ("-created",)
         verbose_name = _("document")
@@ -459,6 +485,11 @@ class Document(SoftDeleteModel, ModelWithOwner):  # type: ignore[django-manager-
                     version_index__isnull=False,
                 ),
                 name="documents_document_root_version_index_uniq",
+            ),
+            # NULLs are distinct, so this only concerns translations
+            models.UniqueConstraint(
+                fields=["translation_of", "translation_language"],
+                name="documents_document_translation_uniq",
             ),
         ]
 
@@ -943,6 +974,7 @@ class PaperlessTask(ModelWithOwner):
         BUILD_SHARE_LINK = "build_share_link", _("Build Share Link")
         BULK_DELETE = "bulk_delete", _("Bulk Delete")
         APPLY_AI_SUGGESTIONS = "apply_ai_suggestions", _("Apply AI Suggestions")
+        TRANSLATE_DOCUMENT = "translate_document", _("Translate Document")
 
     COMPLETE_STATUSES = (
         Status.SUCCESS,

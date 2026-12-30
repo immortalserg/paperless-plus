@@ -914,6 +914,7 @@ TRACKED_TASKS: dict[str, PaperlessTask.TaskType] = {
     "documents.tasks.build_share_link_bundle": PaperlessTask.TaskType.BUILD_SHARE_LINK,
     "documents.bulk_edit.delete": PaperlessTask.TaskType.BULK_DELETE,
     "documents.tasks.apply_ai_suggestions": PaperlessTask.TaskType.APPLY_AI_SUGGESTIONS,
+    "documents.tasks.translate_document": PaperlessTask.TaskType.TRANSLATE_DOCUMENT,
     BULK_OPERATION_TASK_NAME: PaperlessTask.TaskType.BULK_UPDATE,
 }
 
@@ -973,6 +974,12 @@ def _extract_input_data(
             return {"document_id": document_id}
         return {}
 
+    if task_type == PaperlessTask.TaskType.TRANSLATE_DOCUMENT:
+        return {
+            "document_id": task_kwargs.get("document_id"),
+            "language": task_kwargs.get("language"),
+        }
+
     return {}
 
 
@@ -998,6 +1005,9 @@ def _extract_owner_id(
     task_kwargs: dict,
 ) -> int | None:
     """Return the document owner for consumption tasks."""
+    if task_type == PaperlessTask.TaskType.TRANSLATE_DOCUMENT:
+        # The user who asked for it
+        return task_kwargs.get("user_id")
     if task_type != PaperlessTask.TaskType.CONSUME_FILE:
         return None
     overrides = task_kwargs.get("overrides")

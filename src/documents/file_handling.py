@@ -197,6 +197,10 @@ def generate_filename(
         if doc.root_document_id is not None and doc.version_index is not None
         else ""
     )
+    # Translations always lie next to their original, whatever the template uses
+    if context_doc.translation_of_id is not None:
+        version_suffix = f"_{context_doc.translation_language}{version_suffix}"
+        context_doc = context_doc.translation_of
     base_path: Path | None = None
 
     # Determine the source of the format string

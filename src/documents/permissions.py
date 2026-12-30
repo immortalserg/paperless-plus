@@ -219,6 +219,15 @@ def set_permissions_for_objects(
     object_pks = [str(pk) for pk in pks]
     if not object_pks:  # pragma: no cover
         return
+    if model is Document:
+        # Translations are visible to exactly the users of their original
+        object_pks += [
+            str(pk)
+            for pk in Document.global_objects.filter(
+                translation_of_id__in=object_pks,
+            ).values_list("pk", flat=True)
+            if str(pk) not in object_pks
+        ]
 
     model_name = model.__name__.lower()
     ctype = ContentType.objects.get_for_model(model)

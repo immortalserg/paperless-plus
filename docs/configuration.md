@@ -1531,6 +1531,14 @@ the document is sent to this server.
 
     Defaults to none.
 
+#### [`PAPERLESS_PLUS_TRANSLATE_LANGUAGES=<list>`](#PAPERLESS_PLUS_TRANSLATE_LANGUAGES) {#PAPERLESS_PLUS_TRANSLATE_LANGUAGES}
+
+: Languages offered in the _Translations_ menu of a document, separated by commas. The menu is
+shown when `PAPERLESS_PLUS_TRANSLATE_URL` is set. A translation is stored as a linked document next to
+its original, e.g. `Invoice_ru.pdf`, and takes title, tags, storage path, owner and permissions from it.
+
+    Defaults to `ru,en,fr,de`.
+
 #### [`PAPERLESS_PLUS_TRANSLATE_API_KEY=<str>`](#PAPERLESS_PLUS_TRANSLATE_API_KEY) {#PAPERLESS_PLUS_TRANSLATE_API_KEY}
 
 : API key for the LibreTranslate server, if it needs one.

@@ -144,6 +144,7 @@ import { DocumentNotesComponent } from '../document-notes/document-notes.compone
 import { ComponentWithPermissions } from '../with-permissions/with-permissions.component'
 import { DocumentBarcodesComponent } from './document-barcodes/document-barcodes.component'
 import { DocumentHistoryComponent } from './document-history/document-history.component'
+import { DocumentTranslationDropdownComponent } from './document-translation-dropdown/document-translation-dropdown.component'
 import { DocumentVersionDropdownComponent } from './document-version-dropdown/document-version-dropdown.component'
 import { MetadataCollapseComponent } from './metadata-collapse/metadata-collapse.component'
 
@@ -208,6 +209,7 @@ interface IncomingDocumentUpdate {
     TextAreaComponent,
     RouterModule,
     PngxPdfViewerComponent,
+    DocumentTranslationDropdownComponent,
     DocumentVersionDropdownComponent,
   ],
 })

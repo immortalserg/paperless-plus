@@ -1,0 +1,93 @@
+@if (state(); as current) {
+  @if (current.enabled || current.translations.length) {
+    <div class="btn-group" ngbDropdown autoClose="outside">
+      <button
+        class="btn btn-sm btn-outline-secondary dropdown-toggle"
+        ngbDropdownToggle
+        aria-label="Translations"
+        i18n-aria-label
+      >
+        @if (current.active.length) {
+          <output
+            class="spinner-border spinner-border-sm"
+            aria-hidden="true"
+          ></output>
+        } @else {
+          <pngx-bs-icon name="translate"></pngx-bs-icon>
+        }
+        <span class="d-none d-lg-inline ps-1" i18n>Translations</span>
+        @if (current.language) {
+          <span class="badge text-bg-primary ms-1">{{ current.language }}</span>
+        } @else if (current.translations.length) {
+          <span class="badge text-bg-secondary ms-1">{{
+            current.translations.length
+          }}</span>
+        }
+      </button>
+      <div class="dropdown-menu shadow" ngbDropdownMenu>
+        <a
+          ngbDropdownItem
+          [routerLink]="['/documents', current.original.id]"
+          [class.active]="!current.language"
+          i18n
+          >Original</a
+        >
+        @for (entry of entries(); track entry.language) {
+          <div class="d-flex align-items-center">
+            @if (entry.translation; as translation) {
+              <a
+                ngbDropdownItem
+                [routerLink]="['/documents', translation.id]"
+                [class.active]="entry.language === current.language"
+              >
+                {{ entry.name }}
+                @if (translation.outdated) {
+                  <span
+                    class="badge text-bg-warning ms-1"
+                    title="The original has changed since this translation"
+                    i18n-title
+                    i18n
+                    >Outdated</span
+                  >
+                }
+              </a>
+            } @else {
+              <span class="dropdown-item-text flex-fill">{{ entry.name }}</span>
+            }
+            @if (entry.active) {
+              <output
+                class="spinner-border spinner-border-sm mx-3"
+                aria-label="Translating"
+                i18n-aria-label
+              ></output>
+            } @else if (canRequest() && entry.available) {
+              <button
+                type="button"
+                class="btn btn-sm btn-outline-primary mx-2 text-nowrap"
+                [disabled]="requesting()"
+                (click)="translate(entry.language)"
+              >
+                @if (entry.translation) {
+                  <ng-container i18n>Translate again</ng-container>
+                } @else {
+                  <ng-container i18n>Translate</ng-container>
+                }
+              </button>
+            }
+          </div>
+          @if (entry.error) {
+            <div class="small text-danger px-3 pb-2 text-wrap">
+              {{ entry.error }}
+            </div>
+          }
+        }
+        @if (current.language) {
+          <p class="small text-muted px-3 pt-2 mb-1 text-wrap" i18n>
+            Title, tags, folder and permissions of a translation are taken from
+            its original.
+          </p>
+        }
+      </div>
+    </div>
+  }
+}

@@ -1,6 +1,6 @@
 # Paperless Plus — layout-preserving PDF translation
 
-**Status:** The engine and a manual command exist (P0–P2). Linked documents, workflow and viewer are open.
+**Status:** The engine, linked documents and the menu on the document page exist (P0–P3). Workflow, grouped search and side-by-side view are open.
 **Primary discussion:** https://github.com/paperless-ngx/paperless-ngx/discussions/269
 
 ## Desired behavior
@@ -73,12 +73,28 @@ Do not directly copy code before reviewing repository and third-party dependency
 
 Known limits: rotated text and right-to-left languages are not translated, bold and italic are unknown for scans, languages need glyphs in Liberation or Noto Sans (Latin, Greek, Cyrillic), bookmarks, comments and form fields keep their language.
 
+## Decisions for linked documents (P3)
+
+- A translation is a `Document` with `translation_of` and `translation_language`; there is at most
+  one per language. It is no version of the original: both stay visible and searchable.
+- The translated text is the content of the translation, so it is found by the normal search. No
+  additional custom field on the original is written, unlike proposed above.
+- The original is authoritative for title, date, correspondent, type, tags, storage path, owner and
+  permissions. Changes of these on the translation are reverted. Custom fields and notes are not
+  copied.
+- The file is stored with the original as `<name>_<language>.pdf` and moves with it. Trash,
+  restore and final deletion of the original include its translations.
+- The task creates the document directly, without the consumer, so no workflow, matching or
+  metadata extraction runs for it.
+- Translating again replaces the file of the same document. If the original got another file since
+  then, the translation is shown as outdated.
+
 ## Implementation milestones
 
 - [x] **P0.** Examine referenced implementations deeply, licenses/dependencies, architecture decision record.
 - [x] **P1.** Prototype digital PDF rendering: French→Russian + German→English sample fixtures, embedded Cyrillic fonts, unchanged original PDF checksum.
 - [x] **P2.** OCR geometry for scans and mixed documents, multiple columns, tables, page rotation.
-- [ ] **P3.** Django linked-document relation and custom-field storage/migration, Celery job, permissions, cache, failure handling and API.
+- [x] **P3.** Django linked-document relation and migration, Celery job, permissions, cache, failure handling and API.
 - [ ] **P4.** Viewer language selector, translated/side-by-side modes, progress and independent PDF download.
 - [ ] **P5.** Workflow integration, indexing and search across languages without replacing original OCR text.
 - [ ] **P6.** Provider configuration, quality tuning, long-document batching and privacy controls.

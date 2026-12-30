@@ -29,6 +29,7 @@ from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.db import DatabaseError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from filelock import Timeout
 
@@ -150,11 +151,11 @@ def move_files_for_document(pk: int) -> Document | None:
         )
         return None
 
-    # Keep version files in sync with root
+    # Keep the files of versions and translations in sync with their root
     if document.root_document_id is None:
         version_pks = list(
             Document.global_objects.values_list("pk", flat=True).filter(
-                root_document_id=pk,
+                Q(root_document_id=pk) | Q(translation_of_id=pk),
             ),
         )
         for version_pk in version_pks:
